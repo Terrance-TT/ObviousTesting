@@ -1,0 +1,168 @@
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { eq } from 'drizzle-orm'
+import { createDb } from '../app/db/client'
+import {
+  analysisRuns,
+  attempts,
+  feedbackShown,
+  items,
+  outcomes,
+  probeTurns,
+  reflections,
+  users,
+} from '../app/db/schema'
+import { freshStore } from './helpers'
+import type { Database } from 'better-sqlite3'
+import type { OrbitDatabase } from '../app/db/client'
+
+let sqlite: Database
+let db: OrbitDatabase
+
+beforeEach(() => {
+  const opened = createDb(freshStore())
+  sqlite = opened.sqlite
+  db = opened.db
+})
+
+afterEach(() => {
+  sqlite.close()
+})
+
+function seedBaseline(): { userId: string; itemId: string; attemptId: string; reflectionId: string } {
+  db.insert(users)
+    .values({ id: 'u1', alias: 'Ada', ageBand: '18-plus', consentVersion: '2026-12-01', consentGrantedAt: '2026-12-01T00:00:00Z', createdAt: '2026-12-01T00:00:00Z' })
+    .run()
+  db.insert(items)
+    .values({
+      itemId: 'B01', pairId: 'PAIR-VOICE-STANCE-1', boundaryTested: 'OP-VOICE vs OP-STANCE',
+      stem: 's', stimulus: 't', options: '["a","b"]', answerKey: 'A', focusOption: null,
+      rightsStatus: 'research-original', rightsStatusVerbatim: 'v', contentSha256: 'h',
+      itemVersion: '0.3.0', codingVersion: '0.1', provisionality: 'original-unvalidated', releaseVersion: '1.0.0',
+    })
+    .run()
+  db.insert(attempts)
+    .values({ id: 'a1', userId: 'u1', itemId: 'B01', selected: 'A', startedAt: '2026-12-02T00:00:00Z', answeredAt: '2026-12-02T00:01:00Z', isCorrect: 1 })
+    .run()
+  db.insert(reflections)
+    .values({ id: 'r1', attemptId: 'a1', text: 'why', elicitedAt: '2026-12-02T00:01:05Z', answerExposure: 'SEEN', feedbackExposure: 'NOT_SEEN', instructionExposure: 'NOT_COLLECTED' })
+    .run()
+  return { userId: 'u1', itemId: 'B01', attemptId: 'a1', reflectionId: 'r1' }
+}
+
+function seedRun(inputId: string, overrides: Partial<typeof analysisRuns.$inferInsert> = {}) {
+  db.insert(analysisRuns)
+    .values({
+      id: 'run1', inputId, taxonomyRelease: '1.0.0', modelId: 'fixture', promptVersion: 'fixture-1.0.0',
+      status: 'complete', evidenceSpans: '[]', steps: '[]', hypotheses: '[]', feedback: null,
+      scopeLimit: null, error: null, supersedesRunId: null, createdAt: '2026-12-02T00:02:00Z',
+      ...overrides,
+    })
+    .run()
+}
+
+describe('operational schema', () => {
+  it('round-trips every table through the Drizzle definitions', () => {
+    const ids = seedBaseline()
+    seedRun(ids.reflectionId)
+
+    expect(db.select().from(users).all().length).toBe(1)
+    expect(db.select().from(items).all().length).toBe(1)
+    expect(db.select().from(attempts).all().length).toBe(1)
+    expect(db.select().from(reflections).all().length).toBe(1)
+    expect(db.select().from(analysisRuns).all().length).toBe(1)
+
+    db.insert(probeTurns)
+      .values({ id: 'p1', runId: 'run1', probeId: 'PRB-03', templateUsed: 'primary', exactQuestion: 'q?', exactResponse: 'resp', responseState: 'captured', targetHypotheses: '["CAUSE-UNSTABLE-DIRECTION-MODEL"]', supportsHypothesis: 'CAUSE-UNSTABLE-DIRECTION-MODEL', exposure: 'SEEN', askedAt: '2026-12-02T00:03:00Z', respondedAt: '2026-12-02T00:03:10Z' })
+      .run()
+    db.insert(feedbackShown)
+      .values({ id: 'f1', runId: 'run1', text: 'shown', deliveredAt: '2026-12-02T00:02:30Z', provisional: 1 })
+      .run()
+    db.insert(outcomes)
+      .values({ id: 'o1', baselineAttemptId: 'a1', freshAttemptId: 'a1', pairId: 'PAIR-VOICE-STANCE-1', baselineCorrect: 1, freshCorrect: 1, baselineElapsedMs: 1000, freshElapsedMs: 1000, createdAt: '2026-12-02T00:04:00Z' })
+      .run()
+
+    expect(db.select().from(probeTurns).all().length).toBe(1)
+    expect(db.select().from(feedbackShown).all().length).toBe(1)
+    expect(db.select().from(outcomes).all().length).toBe(1)
+  })
+
+  it('rejects off-enum values in closed-enum columns', () => {
+    const ids = seedBaseline()
+    const base = { id: 'r2', attemptId: ids.attemptId, text: 'x', elicitedAt: '2026-12-02T00:00:00Z', answerExposure: 'SEEN', feedbackExposure: 'SEEN' }
+    expect(() =>
+      db.insert(reflections).values({ ...base, instructionExposure: 'maybe' }).run(),
+    ).toThrow()
+  })
+
+  it('keeps UNKNOWN, NOT_COLLECTED and NOT_APPLICABLE distinct and writable', () => {
+    const ids = seedBaseline()
+    const base = { id: 'r2', attemptId: ids.attemptId, text: 'x', elicitedAt: '2026-12-02T00:00:00Z', answerExposure: 'UNKNOWN', feedbackExposure: 'NOT_COLLECTED', instructionExposure: 'NOT_APPLICABLE' } as const
+    db.insert(reflections).values(base).run()
+    const row = db.select().from(reflections).where(eqId('r2')).get()
+    expect(row?.answerExposure).toBe('UNKNOWN')
+    expect(row?.feedbackExposure).toBe('NOT_COLLECTED')
+    expect(row?.instructionExposure).toBe('NOT_APPLICABLE')
+  })
+
+  it('rejects an answered attempt whose is_correct is missing', () => {
+    seedBaseline()
+    expect(() =>
+      sqlite.exec("INSERT INTO attempts (id, user_id, item_id, started_at, answered_at) VALUES ('a2','u1','B01','2026-12-02T00:00:00Z','2026-12-02T00:01:00Z')"),
+    ).toThrow()
+  })
+
+  it('requires a captured probe response to carry the verbatim text', () => {
+    const ids = seedBaseline()
+    seedRun(ids.reflectionId)
+    expect(() =>
+      db.insert(probeTurns)
+        .values({ id: 'p2', runId: 'run1', probeId: 'PRB-02', templateUsed: 'primary', exactQuestion: 'q?', exactResponse: null, responseState: 'captured', targetHypotheses: '["x"]', supportsHypothesis: null, exposure: 'SEEN', askedAt: '2026-12-02T00:03:00Z', respondedAt: null })
+        .run(),
+    ).toThrow()
+  })
+
+  it('refuses feedback stored without the provisional flag', () => {
+    const ids = seedBaseline()
+    seedRun(ids.reflectionId)
+    expect(() =>
+      db.insert(feedbackShown)
+        .values({ id: 'f2', runId: 'run1', text: 'shown', deliveredAt: '2026-12-02T00:02:30Z', provisional: 0 })
+        .run(),
+    ).toThrow()
+  })
+})
+
+describe('analysis_runs immutability', () => {
+  it('has no update path: the database aborts an update', () => {
+    const ids = seedBaseline()
+    seedRun(ids.reflectionId)
+    expect(() => sqlite.exec("UPDATE analysis_runs SET status = 'failed' WHERE id = 'run1'")).toThrow(/immutable/)
+  })
+
+  it('has no delete path: the database aborts a delete', () => {
+    const ids = seedBaseline()
+    seedRun(ids.reflectionId)
+    expect(() => sqlite.exec("DELETE FROM analysis_runs WHERE id = 'run1'")).toThrow(/immutable/)
+  })
+
+  it('accepts a superseding run that references its predecessor', () => {
+    const ids = seedBaseline()
+    seedRun(ids.reflectionId)
+    seedRun(ids.reflectionId, { id: 'run2', supersedesRunId: 'run1', modelId: 'fixture-v2' })
+    const run2 = db.select().from(analysisRuns).where(eqRun('run2')).get()
+    expect(run2?.supersedesRunId).toBe('run1')
+  })
+
+  it('rejects a supersedes pointer to a run that does not exist', () => {
+    const ids = seedBaseline()
+    expect(() => seedRun(ids.reflectionId, { supersedesRunId: 'missing' })).toThrow()
+  })
+})
+
+function eqId(id: string) {
+  return eq(reflections.id, id)
+}
+
+function eqRun(id: string) {
+  return eq(analysisRuns.id, id)
+}

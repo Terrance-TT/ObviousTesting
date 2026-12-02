@@ -1,0 +1,112 @@
+/**
+ * Deterministic fixture adapter: pre-computed run drafts keyed to how the
+ * student answered. Exists so the whole loop builds, tests, and demos without
+ * an API key — the live provider later slots in behind AnalysisAdapter.
+ *
+ * Determinism contract: same input, same draft, every time. The seed pair
+ * exercises both branches of the probe gate — a correct pick leaves one live
+ * hypothesis (no probe), a wrong pick leaves two live hypotheses with
+ * different next actions (probe shows).
+ */
+import type { AnalysisAdapter, AnalyzeInput, RunDraft } from './types'
+
+const MODEL_ID = 'fixture-deterministic-v1'
+const PROMPT_VERSION = 'fixture-1.0.0'
+
+/** Next actions for the two live-hypothesis case — deliberately different, to gate the probe. */
+const RELATION_PROBE_ACTION = 'Run the relation probe to separate the two readings before any practice.'
+const RECALL_CHECK_ACTION = 'Rerun an immediate recall check before any practice.'
+const PROCEED_ACTION = 'Proceed to the matched fresh item.'
+
+export class FixtureAnalysisAdapter implements AnalysisAdapter {
+  async analyze(input: AnalyzeInput): Promise<RunDraft> {
+    const causeIds = input.release.ontology.causes.map((c) => c.id)
+
+    if (input.isCorrect) {
+      return completeDraft(input, {
+        live: [causeId(causeIds, 0, 'CAUSE-TRANSIENT-EXECUTION-SLIP')],
+        eliminated: [...causeIds],
+        liveNextAction: PROCEED_ACTION,
+        acknowledgedReasoning: 'Your reasoning matched the item’s key distinction before the correction.',
+        repair: 'Nothing to repair here — your reading of the two positions was sound.',
+        transfer: 'On the fresh item, watch for the same voice-versus-stance distinction.',
+      })
+    }
+
+    // Wrong pick: keep two competing explanations open (the workbook's Q8 shape),
+    // eliminate the rest, and let the differing next actions gate a probe.
+    const first = causeId(causeIds, 0, 'CAUSE-UNSTABLE-DIRECTION-MODEL')
+    const second = causeId(causeIds, 1, 'CAUSE-TRANSIENT-EXECUTION-SLIP')
+    return completeDraft(input, {
+      live: [first, second],
+      eliminated: [...causeIds],
+      liveNextAction: RELATION_PROBE_ACTION,
+      secondLiveNextAction: RECALL_CHECK_ACTION,
+      acknowledgedReasoning:
+        'Part of your reasoning was valid: you tracked who claimed what, even though the choice came out wrong.',
+      repair: 'Re-read the stimulus and mark which speaker’s claim the wrong option actually describes.',
+      transfer: 'On the fresh item, separate what each speaker accepts from what they attribute it to.',
+    })
+  }
+}
+
+interface DraftOptions {
+  live: string[]
+  eliminated: string[]
+  liveNextAction: string
+  secondLiveNextAction?: string
+  acknowledgedReasoning: string
+  repair: string
+  transfer: string
+}
+
+function causeId(causeIds: string[], index: number, fallback: string): string {
+  return causeIds[index] ?? fallback
+}
+
+function completeDraft(input: AnalyzeInput, options: DraftOptions): RunDraft {
+  const spanId = 'span-1'
+  const quote = firstSentence(input.reflectionText)
+  const evidenceSpans = [
+    {
+      id: spanId,
+      quote,
+      basis: 'Student’s stated reason, quoted verbatim from the reflection.',
+    },
+  ]
+  const liveSet = new Set(options.live)
+  return {
+    status: 'complete',
+    modelId: MODEL_ID,
+    promptVersion: PROMPT_VERSION,
+    evidenceSpans,
+    steps: [
+      { stepId: 'step-1', description: 'Read the reflection and quote the stated reason.', evidenceSpanIds: [spanId] },
+      { stepId: 'step-2', description: `Map the selected option (${input.selected}) onto the item's error taxonomy.`, evidenceSpanIds: [spanId] },
+      { stepId: 'step-3', description: 'Evaluate cause hypotheses from the release ontology against the evidence.', evidenceSpanIds: [spanId] },
+    ],
+    hypotheses: options.eliminated.map((causeId) => ({
+      causeId,
+      status: liveSet.has(causeId) ? ('live' as const) : ('eliminated' as const),
+      evidenceSpanIds: [spanId],
+      decisionIfSupported:
+        causeId === options.live[0]
+          ? options.liveNextAction
+          : causeId === options.live[1]
+            ? (options.secondLiveNextAction ?? options.liveNextAction)
+            : 'No action — hypothesis not supported by the evidence.',
+    })),
+    feedback: {
+      acknowledgement: options.acknowledgedReasoning,
+      repair: options.repair,
+      transfer: options.transfer,
+    },
+    scopeLimit: 'Fixture run: pre-computed for seed items, not model-generated.',
+    error: null,
+  }
+}
+
+function firstSentence(text: string): string {
+  const sentenceEnd = text.search(/[.!?](\s|$)/)
+  return sentenceEnd === -1 ? text : text.slice(0, sentenceEnd + 1)
+}
