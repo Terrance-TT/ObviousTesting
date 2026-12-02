@@ -1,0 +1,264 @@
+/**
+ * Live Kimi (Moonshot AI) analysis adapter — the pluggable LLM implementation
+ * behind AnalysisAdapter (build spec §4).
+ *
+ * API surface verified against the official docs this session
+ * (https://platform.kimi.ai/docs/api/chat, retrieved 2026-12-02):
+ *   POST https://api.moonshot.ai/v1/chat/completions
+ *   Authorization: Bearer <key>
+ *   OpenAI-compatible request/response bodies.
+ *
+ * Contract with the run record: every draft — including a failed one — carries
+ * the exact model id and prompt template version, so a future rerun is a
+ * like-for-like comparison and the run records which adapter produced it.
+ * This adapter never throws: a validation or HTTP failure is returned as a
+ * failed RunDraft, which the persistence layer records immutably.
+ */
+import type { AnalysisAdapter, AnalyzeInput, RunDraft, EvidenceSpan, TraceStep, HypothesisDraft, FeedbackDraft } from './types'
+import type { HypothesisStatus } from '../db/enums'
+
+/** Bumping this is a human act: it changes what like-for-like reruns compare against. */
+export const KIMI_PROMPT_VERSION = 'kimi-analysis-1.0.0'
+/** Documented chat-completions model; overridable via KIMI_MODEL_ID. */
+export const KIMI_DEFAULT_MODEL_ID = 'kimi-k2.6'
+const KIMI_DEFAULT_BASE_URL = 'https://api.moonshot.ai/v1'
+
+/** Which env vars may carry the key — the project secret injects as SECRET_KIMI_API_KEY. */
+export function kimiApiKeyFromEnv(env: Record<string, string | undefined> = process.env): string | null {
+  const key = env.KIMI_API_KEY ?? env.SECRET_KIMI_API_KEY
+  return key && key.trim() !== '' ? key : null
+}
+
+export interface KimiAdapterOptions {
+  apiKey: string
+  modelId?: string
+  baseUrl?: string
+  /** Test seam: the HTTP call, replaceable with a mock. Defaults to global fetch. */
+  fetchImpl?: typeof fetch
+}
+
+export class KimiAnalysisAdapter implements AnalysisAdapter {
+  private readonly apiKey: string
+  private readonly modelId: string
+  private readonly baseUrl: string
+  private readonly fetchImpl: typeof fetch
+
+  constructor(options: KimiAdapterOptions) {
+    this.apiKey = options.apiKey
+    this.modelId = options.modelId ?? process.env.KIMI_MODEL_ID ?? KIMI_DEFAULT_MODEL_ID
+    this.baseUrl = (options.baseUrl ?? process.env.KIMI_BASE_URL ?? KIMI_DEFAULT_BASE_URL).replace(/\/$/, '')
+    this.fetchImpl = options.fetchImpl ?? fetch
+  }
+
+  async analyze(input: AnalyzeInput): Promise<RunDraft> {
+    try {
+      return await this.complete(input)
+    } catch (error) {
+      return failedDraft(this.modelId, error instanceof Error ? error.message : String(error))
+    }
+  }
+
+  private async complete(input: AnalyzeInput): Promise<RunDraft> {
+    const response = await this.fetchImpl(`${this.baseUrl}/chat/completions`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${this.apiKey}`,
+      },
+      body: JSON.stringify({
+        model: this.modelId,
+        messages: [
+          { role: 'system', content: systemPrompt() },
+          { role: 'user', content: userPrompt(input) },
+        ],
+        // No temperature override: some Kimi models (verified live against
+        // kimi-k2.6, 2026-12-02) accept only the default value and reject
+        // any other with a 400 invalid_request_error.
+      }),
+    })
+
+    if (!response.ok) {
+      const body = await response.text().catch(() => '')
+      throw new Error(`Kimi API returned ${response.status}: ${truncate(body, 300)}`)
+    }
+
+    const payload = (await response.json()) as { choices?: Array<{ message?: { content?: string } }> }
+    const content = payload.choices?.[0]?.message?.content
+    if (typeof content !== 'string' || content.trim() === '') {
+      throw new Error('Kimi API response contained no message content')
+    }
+
+    return parseModelDraft(content, input, this.modelId)
+  }
+}
+
+/** The versioned prompt template. The model may hold two competing hypotheses open —
+ * the decision-first probe gate (shouldProbe) feeds on the differing next actions. */
+export function systemPrompt(): string {
+  return [
+    'You are the TRACE analysis engine for a SAT Reading tutoring research app.',
+    'You are given: the item the student answered, the option they selected, whether it was correct,',
+    'and the student’s own written reflection. Analyze the student’s reasoning — not just the answer.',
+    '',
+    'Output STRICT JSON only (no markdown fences, no prose) with exactly this shape:',
+    '{',
+    '  "evidenceSpans": [{ "id": string, "quote": string, "basis": string }],',
+    '  "steps": [{ "stepId": string, "description": string, "evidenceSpanIds": string[] }],',
+    '  "hypotheses": [{ "causeId": string, "status": "live" | "eliminated", "evidenceSpanIds": string[], "decisionIfSupported": string }],',
+    '  "feedback": { "acknowledgement": string, "repair": string, "transfer": string },',
+    '  "scopeLimit": string | null',
+    '}',
+    '',
+    'Rules:',
+    '- Every "quote" must be a verbatim substring of the student’s reflection.',
+    '- Every "causeId" must be one of the CAUSE ids provided in the taxonomy list. Never invent ids.',
+    '- You MAY hold up to TWO competing hypotheses open (status "live") when the evidence genuinely',
+    '  supports both — do not force a single explanation. Eliminate the rest.',
+    '- Each live hypothesis MUST carry a "decisionIfSupported": the concrete next tutoring action you',
+    '  would take if that hypothesis were confirmed. When two hypotheses stay live, their next actions',
+    '  should differ when the tutoring response would genuinely differ — a downstream decision-first',
+    '  gate shows the student a discriminating probe only when the actions differ.',
+    '- Feedback acknowledges valid reasoning BEFORE any correction; never claim the diagnosis is',
+    '  validated; never claim the tutoring is proven to work.',
+    '- "scopeLimit" states honestly what this analysis could not determine.',
+  ].join('\n')
+}
+
+export function userPrompt(input: AnalyzeInput): string {
+  const causes = input.release.ontology.causes
+    .map((c) => `- ${c.id}: ${c.name} — ${c.definition}`)
+    .join('\n')
+  return [
+    `ITEM (id ${input.item.itemId}, pair ${input.item.pairId}, boundary tested: ${input.item.boundaryTested}):`,
+    input.item.stem,
+    '',
+    `STUDENT SELECTED: ${input.selected} (correct answer: ${input.item.answerKey}; answer was ${input.isCorrect ? 'correct' : 'incorrect'})`,
+    '',
+    'STUDENT REFLECTION (verbatim):',
+    input.reflectionText,
+    '',
+    'CAUSE CODEBOOK (the only allowed hypothesis ids):',
+    causes,
+  ].join('\n')
+}
+
+/** Parse and validate the model's JSON into a RunDraft. Throws on any shape violation —
+ * the caller converts that into a failed draft, so a bad model output is recorded, never silently accepted. */
+export function parseModelDraft(content: string, input: AnalyzeInput, modelId: string): RunDraft {
+  const raw = extractJson(content)
+  const parsed = JSON.parse(raw) as Record<string, unknown>
+
+  const evidenceSpans = expectArray(parsed.evidenceSpans, 'evidenceSpans').map((e, i) => {
+    const span = e as Record<string, unknown>
+    return {
+      id: expectString(span.id, `evidenceSpans[${i}].id`),
+      quote: expectString(span.quote, `evidenceSpans[${i}].quote`),
+      basis: expectString(span.basis, `evidenceSpans[${i}].basis`),
+    }
+  }) as EvidenceSpan[]
+  const spanIds = new Set(evidenceSpans.map((s) => s.id))
+
+  const steps = expectArray(parsed.steps, 'steps').map((s, i) => {
+    const step = s as Record<string, unknown>
+    return {
+      stepId: expectString(step.stepId, `steps[${i}].stepId`),
+      description: expectString(step.description, `steps[${i}].description`),
+      evidenceSpanIds: expectArray(step.evidenceSpanIds, `steps[${i}].evidenceSpanIds`).map(String),
+    }
+  }) as TraceStep[]
+
+  const allowedCauses = new Set(input.release.ontology.causes.map((c) => c.id))
+  const allowedStatuses = new Set<HypothesisStatus>(['live', 'eliminated'])
+  const hypotheses = expectArray(parsed.hypotheses, 'hypotheses').map((h, i) => {
+    const hyp = h as Record<string, unknown>
+    const causeId = expectString(hyp.causeId, `hypotheses[${i}].causeId`)
+    if (!allowedCauses.has(causeId)) {
+      throw new Error(`Model invented cause id "${causeId}" — not in the release ontology`)
+    }
+    const status = hyp.status as HypothesisStatus
+    if (!allowedStatuses.has(status)) {
+      throw new Error(`Hypothesis ${causeId} has off-enum status "${String(hyp.status)}"`)
+    }
+    const evidenceSpanIds = expectArray(hyp.evidenceSpanIds, `hypotheses[${i}].evidenceSpanIds`).map(String)
+    for (const spanId of evidenceSpanIds) {
+      if (!spanIds.has(spanId)) {
+        throw new Error(`Hypothesis ${causeId} references unknown evidence span "${spanId}"`)
+      }
+    }
+    return {
+      causeId,
+      status,
+      evidenceSpanIds,
+      decisionIfSupported: expectString(hyp.decisionIfSupported, `hypotheses[${i}].decisionIfSupported`),
+    }
+  }) as HypothesisDraft[]
+
+  const feedbackRaw = parsed.feedback as Record<string, unknown> | null | undefined
+  const feedback: FeedbackDraft | null = feedbackRaw
+    ? {
+        acknowledgement: expectString(feedbackRaw.acknowledgement, 'feedback.acknowledgement'),
+        repair: expectString(feedbackRaw.repair, 'feedback.repair'),
+        transfer: expectString(feedbackRaw.transfer, 'feedback.transfer'),
+      }
+    : null
+
+  for (const step of steps) {
+    for (const spanId of step.evidenceSpanIds) {
+      if (!spanIds.has(spanId)) {
+        throw new Error(`Step ${step.stepId} references unknown evidence span "${spanId}"`)
+      }
+    }
+  }
+
+  return {
+    status: 'complete',
+    modelId,
+    promptVersion: KIMI_PROMPT_VERSION,
+    evidenceSpans,
+    steps,
+    hypotheses,
+    feedback,
+    scopeLimit: typeof parsed.scopeLimit === 'string' ? parsed.scopeLimit : null,
+    error: null,
+  }
+}
+
+function failedDraft(modelId: string, error: string): RunDraft {
+  return {
+    status: 'failed',
+    modelId,
+    promptVersion: KIMI_PROMPT_VERSION,
+    evidenceSpans: [],
+    steps: [],
+    hypotheses: [],
+    feedback: null,
+    scopeLimit: null,
+    error,
+  }
+}
+
+/** Strip markdown fences if the model added them despite instructions, and take the outermost JSON object. */
+function extractJson(content: string): string {
+  const start = content.indexOf('{')
+  const end = content.lastIndexOf('}')
+  if (start === -1 || end === -1 || end <= start) {
+    throw new Error('Model response contained no JSON object')
+  }
+  return content.slice(start, end + 1)
+}
+
+function expectArray(value: unknown, field: string): unknown[] {
+  if (!Array.isArray(value)) throw new Error(`Model output field "${field}" is not an array`)
+  return value
+}
+
+function expectString(value: unknown, field: string): string {
+  if (typeof value !== 'string' || value.trim() === '') {
+    throw new Error(`Model output field "${field}" is not a non-empty string`)
+  }
+  return value
+}
+
+function truncate(text: string, max: number): string {
+  return text.length <= max ? text : `${text.slice(0, max)}…`
+}

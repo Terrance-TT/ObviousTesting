@@ -1,0 +1,274 @@
+import { describe, expect, it } from 'vitest'
+import {
+  KimiAnalysisAdapter,
+  KIMI_PROMPT_VERSION,
+  KIMI_DEFAULT_MODEL_ID,
+  kimiApiKeyFromEnv,
+  parseModelDraft,
+  systemPrompt,
+  userPrompt,
+} from '../app/analysis/kimi'
+import { resolveAnalysisAdapter } from '../app/analysis/resolve'
+import { FixtureAnalysisAdapter } from '../app/analysis/fixture'
+import { shouldProbe } from '../app/analysis/shouldProbe'
+import { getRelease } from '../app/db/items'
+import type { AnalyzeInput } from '../app/analysis/types'
+import type { TaxonomyRelease } from '../src/export/types'
+
+const release: TaxonomyRelease = getRelease()
+
+const item = {
+  itemId: 'B01',
+  pairId: 'PAIR-VOICE-STANCE-1',
+  boundaryTested: 'OP-VOICE vs OP-STANCE',
+  stem: 'stem',
+  stimulus: 'stimulus',
+  options: '["a","b","c","d"]',
+  answerKey: 'A',
+  focusOption: 'B',
+  rightsStatus: 'research-original',
+  rightsStatusVerbatim: 'verbatim',
+  contentSha256: 'hash',
+  itemVersion: '0.3.0',
+  codingVersion: '0.1',
+  provisionality: 'original-unvalidated',
+  releaseVersion: '1.0.0',
+}
+
+function input(): AnalyzeInput {
+  return {
+    reflectionText: 'I picked B because the second speaker accepts the benefit.',
+    item,
+    selected: 'B',
+    isCorrect: false,
+    release,
+    probeTemplates: release.probeTemplates,
+  }
+}
+
+/** A well-formed model response for the seed item — two live hypotheses with differing next actions. */
+function validModelContent(): string {
+  return JSON.stringify({
+    evidenceSpans: [
+      { id: 'span-1', quote: 'the second speaker accepts the benefit', basis: 'Stated reason.' },
+    ],
+    steps: [
+      { stepId: 'step-1', description: 'Read the reflection.', evidenceSpanIds: ['span-1'] },
+    ],
+    hypotheses: [
+      {
+        causeId: release.ontology.causes[0]!.id,
+        status: 'live',
+        evidenceSpanIds: ['span-1'],
+        decisionIfSupported: 'Run the relation probe.',
+      },
+      {
+        causeId: release.ontology.causes[1]!.id,
+        status: 'live',
+        evidenceSpanIds: ['span-1'],
+        decisionIfSupported: 'Rerun an immediate recall check.',
+      },
+    ],
+    feedback: {
+      acknowledgement: 'You tracked who claimed what.',
+      repair: 'Recheck the attribution.',
+      transfer: 'Try the paired item.',
+    },
+    scopeLimit: 'Reflection was brief.',
+  })
+}
+
+function okResponse(content: string): Response {
+  return new Response(
+    JSON.stringify({ choices: [{ message: { content } }] }),
+    { status: 200, headers: { 'Content-Type': 'application/json' } },
+  )
+}
+
+function mockFetch(body: unknown, status = 200): { fetchImpl: typeof fetch; calls: Array<{ url: string; init: RequestInit }> } {
+  const calls: Array<{ url: string; init: RequestInit }> = []
+  const fetchImpl = (async (url: RequestInfo | URL, init?: RequestInit) => {
+    calls.push({ url: String(url), init: init ?? {} })
+    if (status >= 400) {
+      return new Response(typeof body === 'string' ? body : JSON.stringify(body), { status })
+    }
+    return okResponse(typeof body === 'string' ? body : JSON.stringify(body))
+  }) as typeof fetch
+  return { fetchImpl, calls }
+}
+
+describe('KimiAnalysisAdapter — mocked HTTP contract', () => {
+  it('sends the verified request shape: POST /chat/completions with Bearer auth', async () => {
+    const { fetchImpl, calls } = mockFetch(validModelContent())
+    const adapter = new KimiAnalysisAdapter({ apiKey: 'test-key', fetchImpl })
+    await adapter.analyze(input())
+    expect(calls).toHaveLength(1)
+    expect(calls[0]!.url).toBe('https://api.moonshot.ai/v1/chat/completions')
+    const headers = new Headers(calls[0]!.init.headers)
+    expect(headers.get('Authorization')).toBe('Bearer test-key')
+    expect(headers.get('Content-Type')).toBe('application/json')
+    const body = JSON.parse(String(calls[0]!.init.body))
+    expect(body.model).toBe(KIMI_DEFAULT_MODEL_ID)
+    expect(body.messages[0].role).toBe('system')
+    expect(body.messages[1].role).toBe('user')
+  })
+
+  it('stamps model id and prompt version on a complete draft', async () => {
+    const { fetchImpl } = mockFetch(validModelContent())
+    const adapter = new KimiAnalysisAdapter({ apiKey: 'k', modelId: 'kimi-test-model', fetchImpl })
+    const draft = await adapter.analyze(input())
+    expect(draft.status).toBe('complete')
+    expect(draft.modelId).toBe('kimi-test-model')
+    expect(draft.promptVersion).toBe(KIMI_PROMPT_VERSION)
+    expect(draft.error).toBeNull()
+  })
+
+  it('produces a RunDraft that feeds shouldProbe: two live hypotheses with differing actions → true', async () => {
+    const { fetchImpl } = mockFetch(validModelContent())
+    const adapter = new KimiAnalysisAdapter({ apiKey: 'k', fetchImpl })
+    const draft = await adapter.analyze(input())
+    expect(draft.hypotheses.filter((h) => h.status === 'live')).toHaveLength(2)
+    expect(shouldProbe(draft)).toBe(true)
+  })
+
+  it('validates evidence span references: unknown span id → failed draft, never a silent accept', async () => {
+    const bad = validModelContent().replace('"span-1"]}', '"span-999"]}') // break step's span ref
+    const { fetchImpl } = mockFetch(bad)
+    const adapter = new KimiAnalysisAdapter({ apiKey: 'k', fetchImpl })
+    const draft = await adapter.analyze(input())
+    expect(draft.status).toBe('failed')
+    expect(draft.modelId).toBe(KIMI_DEFAULT_MODEL_ID)
+    expect(draft.promptVersion).toBe(KIMI_PROMPT_VERSION)
+    expect(draft.error).toContain('unknown evidence span')
+  })
+
+  it('rejects invented cause ids not in the release ontology', async () => {
+    const bad = validModelContent().replace(release.ontology.causes[0]!.id, 'CAUSE-MADE-UP')
+    const { fetchImpl } = mockFetch(bad)
+    const adapter = new KimiAnalysisAdapter({ apiKey: 'k', fetchImpl })
+    const draft = await adapter.analyze(input())
+    expect(draft.status).toBe('failed')
+    expect(draft.error).toContain('not in the release ontology')
+  })
+
+  it('rejects off-enum hypothesis status', async () => {
+    const bad = validModelContent().replace('"status":"live"', '"status":"maybe"')
+    const { fetchImpl } = mockFetch(bad)
+    const adapter = new KimiAnalysisAdapter({ apiKey: 'k', fetchImpl })
+    const draft = await adapter.analyze(input())
+    expect(draft.status).toBe('failed')
+    expect(draft.error).toContain('off-enum')
+  })
+
+  it('converts an HTTP error into a failed draft carrying the model id and prompt version', async () => {
+    const { fetchImpl } = mockFetch({ error: 'rate limit' }, 429)
+    const adapter = new KimiAnalysisAdapter({ apiKey: 'k', fetchImpl })
+    const draft = await adapter.analyze(input())
+    expect(draft.status).toBe('failed')
+    expect(draft.modelId).toBe(KIMI_DEFAULT_MODEL_ID)
+    expect(draft.promptVersion).toBe(KIMI_PROMPT_VERSION)
+    expect(draft.error).toContain('429')
+  })
+
+  it('converts a non-JSON model reply into a failed draft', async () => {
+    const { fetchImpl } = mockFetch('I cannot answer that.')
+    const adapter = new KimiAnalysisAdapter({ apiKey: 'k', fetchImpl })
+    const draft = await adapter.analyze(input())
+    expect(draft.status).toBe('failed')
+    expect(draft.error).toContain('no JSON object')
+  })
+
+  it('strips markdown fences around the JSON', async () => {
+    const fenced = '```json\n' + validModelContent() + '\n```'
+    const { fetchImpl } = mockFetch(fenced)
+    const adapter = new KimiAnalysisAdapter({ apiKey: 'k', fetchImpl })
+    const draft = await adapter.analyze(input())
+    expect(draft.status).toBe('complete')
+  })
+
+  it('the prompt instructs the model it may hold two competing hypotheses open with per-hypothesis next actions', () => {
+    const prompt = systemPrompt()
+    expect(prompt).toContain('TWO competing hypotheses')
+    expect(prompt).toContain('decisionIfSupported')
+    expect(prompt).toContain('differ')
+  })
+
+  it('the user prompt includes the reflection verbatim and the cause codebook', () => {
+    const prompt = userPrompt(input())
+    expect(prompt).toContain('I picked B because the second speaker accepts the benefit.')
+    for (const cause of release.ontology.causes) {
+      expect(prompt).toContain(cause.id)
+    }
+  })
+})
+
+describe('parseModelDraft — direct validation', () => {
+  it('parses a valid draft and keeps scopeLimit', () => {
+    const draft = parseModelDraft(validModelContent(), input(), 'kimi-x')
+    expect(draft.status).toBe('complete')
+    expect(draft.scopeLimit).toBe('Reflection was brief.')
+    expect(draft.evidenceSpans[0]!.quote).toBe('the second speaker accepts the benefit')
+  })
+
+  it('throws on a missing required field', () => {
+    const bad = JSON.stringify(JSON.parse(validModelContent()), (key, value) => (key === 'basis' ? undefined : value))
+    expect(() => parseModelDraft(bad, input(), 'kimi-x')).toThrow(/basis/)
+  })
+})
+
+describe('adapter resolution — graceful fallback', () => {
+  it('falls back to the fixture adapter when no key is configured', () => {
+    const resolved = resolveAnalysisAdapter({})
+    expect(resolved.kind).toBe('fixture')
+    expect(resolved.adapter).toBeInstanceOf(FixtureAnalysisAdapter)
+  })
+
+  it('uses the Kimi adapter when a key is present (either env name)', () => {
+    expect(resolveAnalysisAdapter({ KIMI_API_KEY: 'a' }).kind).toBe('kimi')
+    expect(resolveAnalysisAdapter({ SECRET_KIMI_API_KEY: 'b' }).kind).toBe('kimi')
+  })
+
+  it('treats a blank key as absent', () => {
+    expect(resolveAnalysisAdapter({ KIMI_API_KEY: '   ' }).kind).toBe('fixture')
+  })
+
+  it('kimiApiKeyFromEnv prefers KIMI_API_KEY and accepts the secret-injected name', () => {
+    expect(kimiApiKeyFromEnv({ KIMI_API_KEY: 'a', SECRET_KIMI_API_KEY: 'b' })).toBe('a')
+    expect(kimiApiKeyFromEnv({ SECRET_KIMI_API_KEY: 'b' })).toBe('b')
+    expect(kimiApiKeyFromEnv({})).toBeNull()
+  })
+
+  it('fixture and kimi drafts are distinguishable by modelId in the run record', async () => {
+    const fixtureDraft = await resolveAnalysisAdapter({}).adapter.analyze(input())
+    expect(fixtureDraft.modelId).toBe('fixture-deterministic-v1')
+    const { fetchImpl } = mockFetch(validModelContent())
+    const kimiDraft = await new KimiAnalysisAdapter({ apiKey: 'k', fetchImpl }).analyze(input())
+    expect(kimiDraft.modelId).toBe(KIMI_DEFAULT_MODEL_ID)
+    expect(kimiDraft.modelId).not.toBe(fixtureDraft.modelId)
+  })
+})
+
+describe('live smoke test — KIMI_API_KEY secret guard', () => {
+  const key = process.env.KIMI_API_KEY ?? process.env.SECRET_KIMI_API_KEY
+
+  it.skipIf(!key)('calls the real Moonshot API and returns a complete draft', async () => {
+    const adapter = new KimiAnalysisAdapter({ apiKey: key! })
+    const draft = await adapter.analyze(input())
+    // Never fake live results: assert on what actually came back.
+    expect(draft.status).toBe('complete')
+    expect(draft.modelId).toBe(KIMI_DEFAULT_MODEL_ID)
+    expect(draft.promptVersion).toBe(KIMI_PROMPT_VERSION)
+    expect(draft.hypotheses.length).toBeGreaterThan(0)
+    for (const h of draft.hypotheses) {
+      expect(release.ontology.causes.some((c) => c.id === h.causeId)).toBe(true)
+    }
+    expect(draft.feedback).not.toBeNull()
+  }, 300_000)
+
+  it('is skipped-pending-secret when KIMI_API_KEY is absent', () => {
+    if (!key) {
+      console.warn('Live Kimi smoke test SKIPPED: no KIMI_API_KEY configured (skipped-pending-secret).')
+    }
+    expect(typeof key === 'string' || key === undefined).toBe(true)
+  })
+})

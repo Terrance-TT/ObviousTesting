@@ -4,6 +4,7 @@ import { createUser, getUser } from '../app/actions/consent'
 import { answerAttempt, startAttempt } from '../app/actions/attempts'
 import { submitReflection } from '../app/actions/reflections'
 import { getRun, runAnalysis } from '../app/actions/runs'
+import { FixtureAnalysisAdapter } from '../app/analysis/fixture'
 import { recordFeedbackShown } from '../app/actions/feedback'
 import { recordProbeTurn } from '../app/actions/probes'
 import { recordOutcome } from '../app/actions/outcomes'
@@ -87,8 +88,10 @@ describe('the full loop over the seed pair', () => {
 
     const { userId, attemptId, reflectionId } = await seedLoop()
 
-    // Run the analysis; the wrong pick gates a probe.
-    const runId = await runAnalysis({ reflectionId })
+    // Run the analysis; the wrong pick gates a probe. The fixture adapter is
+    // pinned explicitly: these tests are deterministic and must not depend on
+    // ambient env (a configured KIMI_API_KEY would otherwise make live calls).
+    const runId = await runAnalysis({ reflectionId, adapter: new FixtureAnalysisAdapter() })
     const run = await getRun(runId)
     expect(run?.status).toBe('complete')
     expect(run?.modelId).toBe('fixture-deterministic-v1')
@@ -165,7 +168,7 @@ describe('the full loop over the seed pair', () => {
     expect(failed?.status).toBe('failed')
     expect(failed?.error).toBe('provider down')
 
-    const rerunId = await runAnalysis({ reflectionId, supersedesRunId: failingRunId })
+    const rerunId = await runAnalysis({ reflectionId, supersedesRunId: failingRunId, adapter: new FixtureAnalysisAdapter() })
     const rerun = await getRun(rerunId)
     expect(rerun?.supersedesRunId).toBe(failingRunId)
     expect(await getRun(failingRunId)).toBeDefined() // original retained
@@ -182,7 +185,7 @@ describe('deletion path', () => {
     restoreClock = pinClock(() => new Date(Date.UTC(2026, 11, 2, 12, 0, t++)))
 
     const { userId, attemptId, reflectionId } = await seedLoop()
-    const runId = await runAnalysis({ reflectionId })
+    const runId = await runAnalysis({ reflectionId, adapter: new FixtureAnalysisAdapter() })
     await recordFeedbackShown({ runId })
     await recordProbeTurn({
       runId,
