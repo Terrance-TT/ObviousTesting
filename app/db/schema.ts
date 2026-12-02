@@ -70,7 +70,8 @@ export const analysisRuns = sqliteTable('analysis_runs', {
   modelId: text('model_id').notNull(),
   promptVersion: text('prompt_version').notNull(),
   status: text('status').notNull(),
-  /** JSON — evidence spans quoted verbatim from the student's reflection. */
+  /** JSON — evidence spans quoted verbatim from the student's reflection at
+   * analysis time; the deletion path redacts the quotes afterwards. */
   evidenceSpans: text('evidence_spans').notNull(),
   /** JSON — the adapter's reasoning steps with evidence span refs. */
   steps: text('steps').notNull(),

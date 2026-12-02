@@ -2,7 +2,9 @@
  * DDL authority for the operational store: tables, closed-enum checks, and the
  * immutability triggers on analysis_runs. Runs are never edited or deleted —
  * corrections create a new run with supersedes_run_id (locked decision), so
- * the database itself refuses UPDATE and DELETE on the table.
+ * the database refuses UPDATE and DELETE on the table. The one exception is
+ * the deletion path's redaction of evidence_spans, where the trigger permits
+ * a change to that column alone.
  */
 import type Database from 'better-sqlite3'
 
@@ -114,10 +116,29 @@ CREATE TABLE IF NOT EXISTS outcomes (
   created_at TEXT NOT NULL
 );
 
+-- Immutability has exactly one carve-out: the deletion path redacting
+-- evidence_spans (student quotes). The trigger aborts every update EXCEPT
+-- one that leaves every other column untouched; a redaction bundled with
+-- any other change aborts too.
 CREATE TRIGGER IF NOT EXISTS analysis_runs_no_update
 BEFORE UPDATE ON analysis_runs
+WHEN NOT (
+   NEW.id IS OLD.id
+   AND NEW.input_id IS OLD.input_id
+   AND NEW.taxonomy_release IS OLD.taxonomy_release
+   AND NEW.model_id IS OLD.model_id
+   AND NEW.prompt_version IS OLD.prompt_version
+   AND NEW.status IS OLD.status
+   AND NEW.steps IS OLD.steps
+   AND NEW.hypotheses IS OLD.hypotheses
+   AND NEW.feedback IS OLD.feedback
+   AND NEW.scope_limit IS OLD.scope_limit
+   AND NEW.error IS OLD.error
+   AND NEW.supersedes_run_id IS OLD.supersedes_run_id
+   AND NEW.created_at IS OLD.created_at
+)
 BEGIN
-  SELECT RAISE(ABORT, 'analysis_runs is immutable; insert a superseding run with supersedes_run_id instead');
+  SELECT RAISE(ABORT, 'analysis_runs is immutable; the only permitted change is the deletion path redacting evidence_spans — anything else inserts a superseding run with supersedes_run_id instead');
 END;
 
 CREATE TRIGGER IF NOT EXISTS analysis_runs_no_delete

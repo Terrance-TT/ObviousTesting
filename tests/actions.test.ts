@@ -14,6 +14,7 @@ import { pinClock } from '../app/db/clock'
 import { getRelease, loadItemsIntoStore } from '../app/db/items'
 import { analysisRuns, attempts, feedbackShown, outcomes, probeTurns, reflections, users } from '../app/db/schema'
 import { decryptAfterDeletion } from '../app/db/crypto'
+import { EVIDENCE_QUOTE_REDACTED } from '../app/analysis/redactEvidenceSpans'
 import type { OrbitDatabase } from '../app/db/client'
 import { freshStore } from './helpers'
 import type { Database } from 'better-sqlite3'
@@ -220,10 +221,49 @@ describe('deletion path', () => {
     expect(probe?.exactResponse).toBeNull()
     expect(probe?.responseEncrypted).toBeTruthy()
 
+    // Evidence spans no longer carry the verbatim quote: the deletion path
+    // redacts every stored run that analyzed this student's reflections.
+    const runRow = db.select().from(analysisRuns).get()
+    const spans = JSON.parse(runRow?.evidenceSpans ?? '[]') as Array<{ id: string; quote: string; basis: string }>
+    expect(spans.length).toBeGreaterThan(0)
+    for (const span of spans) {
+      expect(span.quote).toBe(EVIDENCE_QUOTE_REDACTED)
+      // Span ids and basis survive, so steps and hypotheses still resolve.
+      expect(span.id).toBe('span-1')
+      expect(span.basis).toContain('verbatim from the reflection')
+    }
+    // No verbatim reflection text is retrievable from any stored run.
+    expect(JSON.stringify(db.select().from(analysisRuns).all())).not.toContain('Patel')
+
     // Anonymized analyses remain queryable.
     expect(db.select().from(analysisRuns).all().length).toBe(1)
     expect(db.select().from(feedbackShown).all().length).toBe(1)
     expect(db.select().from(outcomes).all().length).toBe(1)
     expect(db.select().from(attempts).all().length).toBe(2)
+  })
+
+  it('refuses run changes outside the evidence-span redaction channel', async () => {
+    process.env.ORBIT_DELETION_KEY = 'test-deletion-key'
+    const opened = createDb(freshStore())
+    sqlite = opened.sqlite
+    db = opened.db
+    restoreClock = pinClock(() => new Date(Date.UTC(2026, 11, 2, 12, 0, 0)))
+
+    const { reflectionId } = await seedLoop()
+    const runId = await runAnalysis({ reflectionId, adapter: new FixtureAnalysisAdapter() })
+
+    // Immutability holds: an ordinary update to a stored run still aborts.
+    expect(() => db.update(analysisRuns).set({ modelId: 'tampered' }).where(eq(analysisRuns.id, runId)).run()).toThrow(
+      /immutable/,
+    )
+    // And a redaction bundled with any other change is refused too — the
+    // carve-out covers the evidence_spans column alone.
+    expect(() =>
+      db
+        .update(analysisRuns)
+        .set({ evidenceSpans: '[]', modelId: 'tampered' })
+        .where(eq(analysisRuns.id, runId))
+        .run(),
+    ).toThrow(/immutable/)
   })
 })
