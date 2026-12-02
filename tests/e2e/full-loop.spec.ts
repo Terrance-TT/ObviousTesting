@@ -165,10 +165,13 @@ test.describe('the full validation loop (fixture adapter)', () => {
     await page.getByTestId('delete-data').click()
     await expect(page.getByTestId('deleted-confirmation')).toBeVisible()
 
-    // The run record survives, but what identified the student is gone.
+    // The run record survives, but what identified the student is gone —
+    // including the verbatim quote its evidence span carried.
     await page.goto(`/inspector/${runId}`)
     await expect(page.getByTestId('inspector-reflection')).toContainText('text removed by account deletion')
     await expect(page.getByTestId('inspector-reflection')).not.toContainText('Jane Q. Public')
+    await expect(page.getByTestId('inspector-evidence')).toContainText('quote removed by account deletion')
+    await expect(page.getByTestId('inspector-evidence')).not.toContainText('Jane Q. Public')
     await expect(page.getByTestId('inspector-versions')).toBeVisible()
   })
 })
