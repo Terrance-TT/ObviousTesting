@@ -1,0 +1,101 @@
+/**
+ * The analysis screen. With no run yet, AutoRun starts one (once per
+ * reflection). A failed run shows an honest error and offers retry-as-new-run
+ * — the failed run stays in the record. A complete run shows what the analysis
+ * held and hands off to feedback delivery.
+ */
+import { notFound } from 'next/navigation'
+import { retryRunAction, deliverFeedbackAction } from '../../loop/actions'
+import { getLatestRunForReflection, getReflection, getRunById, runDraftFromRow } from '../../loop/queries'
+import { getRelease } from '../../db/items'
+import { ProvisionalBadge } from '../../components/ProvisionalBadge'
+import { AutoRun } from './AutoRun'
+
+export const dynamic = 'force-dynamic'
+
+export default async function Analyze({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ reflectionId: string }>
+  searchParams: Promise<{ run?: string }>
+}) {
+  const { reflectionId } = await params
+  const { run: runParam } = await searchParams
+  if (!getReflection(reflectionId)) {
+    notFound()
+  }
+
+  // A run id in the URL addresses one run (a retry's replacement, say);
+  // otherwise the reflection's latest run, or AutoRun to mint the first.
+  const runRow = runParam ? getRunById(runParam) : (getLatestRunForReflection(reflectionId) ?? undefined)
+  if (!runRow) {
+    if (runParam) {
+      notFound()
+    }
+    return (
+      <main className="mx-auto max-w-content p-8">
+        <h1 className="text-2xl font-semibold">Analyzing</h1>
+        <AutoRun reflectionId={reflectionId} />
+      </main>
+    )
+  }
+
+  const run = runDraftFromRow(runRow)
+  const releaseVersion = getRelease().release
+
+  if (run.status === 'failed') {
+    return (
+      <main className="mx-auto max-w-content p-8">
+        <h1 className="text-2xl font-semibold">The analysis did not finish</h1>
+        <p className="mt-3 text-sm text-stone-700" data-testid="run-failure">
+          Something went wrong while interpreting your reflection. Nothing was overwritten — the failed attempt is kept
+          in the research record. You can try again; a new attempt will be recorded alongside the old one.
+        </p>
+        <p className="mt-2 rounded-md border border-stone-200 bg-stone-50 p-3 text-xs text-stone-600">
+          Error: {run.error ?? 'UNKNOWN'}
+        </p>
+        <form action={retryRunAction} className="mt-4">
+          <input type="hidden" name="reflectionId" value={reflectionId} />
+          <input type="hidden" name="failedRunId" value={runRow.id} />
+          <button
+            type="submit"
+            data-testid="retry-run"
+            className="rounded-md bg-accent px-4 py-2 text-sm font-medium text-white hover:opacity-90"
+          >
+            Try the analysis again
+          </button>
+        </form>
+      </main>
+    )
+  }
+
+  const liveCount = run.hypotheses.filter((h) => h.status === 'live').length
+  return (
+    <main className="mx-auto max-w-content p-8">
+      <h1 className="text-2xl font-semibold">Analysis ready</h1>
+      <div className="mt-6 rounded-lg border border-stone-200 bg-white p-6 text-sm text-stone-700" data-testid="analysis-summary">
+        <div className="flex items-center gap-2">
+          <ProvisionalBadge />
+          <span className="text-xs text-stone-500" data-testid="analysis-versions">
+            run {runRow.id.slice(0, 8)} · model {run.modelId} · prompt {run.promptVersion} · release {releaseVersion}
+          </span>
+        </div>
+        <p className="mt-3">
+          The analysis read your reflection and is holding {liveCount} explanation{liveCount === 1 ? '' : 's'} open.
+          {run.scopeLimit ? ` Note: ${run.scopeLimit}` : ''}
+        </p>
+      </div>
+      <form action={deliverFeedbackAction} className="mt-4">
+        <input type="hidden" name="runId" value={runRow.id} />
+        <button
+          type="submit"
+          data-testid="show-feedback"
+          className="rounded-md bg-accent px-4 py-2 text-sm font-medium text-white hover:opacity-90"
+        >
+          Show me the feedback
+        </button>
+      </form>
+    </main>
+  )
+}

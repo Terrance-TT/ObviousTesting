@@ -1,57 +1,79 @@
 /**
- * Status page: what release the app serves and whether its items are loaded.
- * The student loop screens and the run inspector land in the next PR; this
- * page proves the stack wiring (release-only reads, server-side queries).
+ * Landing: what this study is, how to begin, and how to leave. Plain language
+ * throughout — the first participants are Adam and friends, not a panel.
  */
-import { getDb } from './db/client'
+import { deleteDataAction } from './loop/actions'
+import { getSessionUserId } from './loop/session'
 import { getRelease } from './db/items'
-import { items } from './db/schema'
 
 export const dynamic = 'force-dynamic'
 
-function countItems(): number | { error: string } {
-  try {
-    return getDb().select().from(items).all().length
-  } catch (error) {
-    return { error: error instanceof Error ? error.message : String(error) }
-  }
-}
-
-export default function Home() {
+export default async function Home({ searchParams }: { searchParams: Promise<{ deleted?: string }> }) {
+  const { deleted } = await searchParams
+  const userId = await getSessionUserId()
   const release = getRelease()
-  const loaded = countItems()
-  const pairCount = new Set(release.boundaryItems.map((i) => i.pairId)).size
 
   return (
     <main className="mx-auto max-w-content p-8">
       <h1 className="text-2xl font-semibold">Orbit</h1>
       <p className="mt-2 text-stone-600">
-        Minimal validation loop — a research build. No diagnosis here is validated and no efficacy is claimed.
+        A research study on practice questions. You answer one question, tell us how you were thinking, get feedback, and
+        try a fresh question on the same skill. Nothing here is a validated diagnosis, and no claim is made that the
+        practice helps.
       </p>
 
+      {deleted === '1' && (
+        <p className="mt-4 rounded-md border border-teal-700/30 bg-teal-50 p-3 text-sm text-teal-900" data-testid="deleted-confirmation">
+          Your identifiers and written answers were removed. Anonymous analysis records and your consent timestamp stay,
+          as described on the consent page.
+        </p>
+      )}
+
       <section className="mt-8 rounded-lg border border-stone-200 bg-white p-6">
-        <h2 className="font-medium">Taxonomy release</h2>
-        <dl className="mt-3 grid grid-cols-2 gap-2 text-sm">
-          <dt className="text-stone-500">Version</dt>
-          <dd data-testid="release-version">{release.release}</dd>
-          <dt className="text-stone-500">Generated</dt>
-          <dd>{release.generatedAt}</dd>
-          <dt className="text-stone-500">Items in release</dt>
-          <dd>{release.boundaryItems.length}</dd>
-          <dt className="text-stone-500">Matched pairs</dt>
-          <dd>{pairCount}</dd>
-          <dt className="text-stone-500">Items loaded</dt>
-          <dd data-testid="items-loaded">
-            {typeof loaded === 'number' ? (
-              loaded
-            ) : (
-              <span className="text-amber-700">
-                Store not initialized ({loaded.error}). Run <code>npm run seed:db</code> to load items.
-              </span>
-            )}
-          </dd>
-        </dl>
+        <h2 className="font-medium">Take part</h2>
+        <p className="mt-2 text-sm text-stone-600">
+          About {release.boundaryItems.length} practice questions in {new Set(release.boundaryItems.map((i) => i.pairId)).size}{' '}
+          matched pairs are ready. Each loop takes a few minutes.
+        </p>
+        <a
+          href={userId ? '/begin' : '/consent'}
+          data-testid="begin-link"
+          className="mt-4 inline-block rounded-md bg-accent px-4 py-2 text-sm font-medium text-white hover:opacity-90"
+        >
+          {userId ? 'Continue to the questions' : 'Read the consent note and begin'}
+        </a>
       </section>
+
+      <section className="mt-6 rounded-lg border border-stone-200 bg-white p-6">
+        <h2 className="font-medium">Your data</h2>
+        <p className="mt-2 text-sm text-stone-600">
+          We store a nickname, your answers, your written reasoning, and the feedback shown to you. That is all. You can
+          have it deleted at any time — identifiers and written text are removed, while anonymous analysis records and the
+          fact of your consent stay so the research stays honest.
+        </p>
+        {userId ? (
+          <form action={deleteDataAction} className="mt-4">
+            <button
+              type="submit"
+              data-testid="delete-data"
+              className="rounded-md border border-red-300 px-4 py-2 text-sm font-medium text-red-700 hover:bg-red-50"
+            >
+              Delete my data
+            </button>
+          </form>
+        ) : (
+          <p className="mt-4 text-sm text-stone-500">No session on this device, so there is nothing to delete here.</p>
+        )}
+      </section>
+
+      <footer className="mt-8 flex gap-4 text-sm text-stone-500">
+        <a href="/inspector" className="underline hover:text-stone-700" data-testid="inspector-link">
+          Researcher run inspector
+        </a>
+        <a href="/preview" className="underline hover:text-stone-700">
+          Component preview
+        </a>
+      </footer>
     </main>
   )
 }
