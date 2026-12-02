@@ -4,3 +4,5 @@ data/
 dist/
 *.log
 *.tsbuildinfo
+test-results/
+playwright-report/

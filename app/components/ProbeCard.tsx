@@ -32,7 +32,11 @@ export function ProbeCard({
         placeholder="Answer as you remember thinking at the time."
       />
       <div className="mt-4 flex items-center justify-between">
-        <button type="submit" className="rounded-md bg-accent px-4 py-2 text-sm font-medium text-white hover:opacity-90">
+        <button
+          type="submit"
+          data-testid="probe-response-submit"
+          className="rounded-md bg-accent px-4 py-2 text-sm font-medium text-white hover:opacity-90"
+        >
           Submit answer
         </button>
         <button
