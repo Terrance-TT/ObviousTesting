@@ -1,0 +1,1005 @@
+{
+  "release": "1.0.0",
+  "generatedAt": "2026-12-02T22:00:01.773Z",
+  "source": {
+    "workbook": "fl_danV4ZRt",
+    "sheetsSha256": "9eab0a658b003f6c9b0b81893d6620eed3199bec3a21c94952c478bbdac331ef"
+  },
+  "ontology": {
+    "ops": [
+      {
+        "id": "OP-CLAIM",
+        "kind": "OP",
+        "name": "Identify target proposition",
+        "definition": "Isolate the exact proposition being evaluated, including its negation and object.",
+        "status": "provisional",
+        "workbookVersion": "0.1"
+      },
+      {
+        "id": "OP-VOICE",
+        "kind": "OP",
+        "name": "Attribute viewpoints",
+        "definition": "Identify which speaker, text, study, or group owns a proposition when attribution alone is sufficient.",
+        "status": "provisional",
+        "workbookVersion": "0.1"
+      },
+      {
+        "id": "OP-STANCE",
+        "kind": "OP",
+        "name": "Relate competing positions",
+        "definition": "Determine how positions relate—for example, whether one supports, challenges, qualifies, or adds to another—and on what point.",
+        "status": "provisional",
+        "workbookVersion": "0.1"
+      },
+      {
+        "id": "OP-DIRECTION",
+        "kind": "OP",
+        "name": "Preserve relationship direction",
+        "definition": "Keep the sign and direction of a stated relationship intact, including what influences what and whether a quantity increases or decreases.",
+        "status": "provisional",
+        "workbookVersion": "0.1"
+      },
+      {
+        "id": "OP-EVIDENCE",
+        "kind": "OP",
+        "name": "Evaluate claim–evidence fit",
+        "definition": "Determine whether a finding, quotation, or observation bears on the specified claim and in what direction.",
+        "status": "provisional",
+        "workbookVersion": "0.1"
+      },
+      {
+        "id": "OP-GROUP-COMP",
+        "kind": "OP",
+        "name": "Select relevant comparison",
+        "definition": "Identify the groups or conditions that differ on the target factor and the outcome that must be compared.",
+        "status": "provisional",
+        "workbookVersion": "0.1"
+      },
+      {
+        "id": "OP-CONFOUND",
+        "kind": "OP",
+        "name": "Recognize alternative explanation",
+        "definition": "Identify an uncontrolled difference that can influence observed performance independently of the construct being measured.",
+        "status": "provisional",
+        "workbookVersion": "0.1"
+      },
+      {
+        "id": "OP-DATA-READ",
+        "kind": "OP",
+        "name": "Read comparative data",
+        "definition": "Extract the relevant values, directions, trends, or extrema from graphs and tables across groups or time.",
+        "status": "provisional",
+        "workbookVersion": "0.1"
+      },
+      {
+        "id": "OP-PROXY",
+        "kind": "OP",
+        "name": "Translate an indicator",
+        "definition": "Convert a measured surrogate into the target variable using the stated mapping, including inverse relationships.",
+        "status": "provisional",
+        "workbookVersion": "0.1"
+      },
+      {
+        "id": "OP-SCOPE",
+        "kind": "OP",
+        "name": "Respect claim boundaries",
+        "definition": "Check the qualifiers, populations, temporal limits, quantifiers, and modal strength supported by the source.",
+        "status": "provisional",
+        "workbookVersion": "0.1"
+      },
+      {
+        "id": "OP-CONTEXT",
+        "kind": "OP",
+        "name": "Interpret language in context",
+        "definition": "Resolve what figurative, technical, or culture-dependent language means from local textual or cultural cues.",
+        "status": "provisional",
+        "workbookVersion": "0.1"
+      },
+      {
+        "id": "OP-FUNCTION",
+        "kind": "OP",
+        "name": "Explain passage-span function",
+        "definition": "Explain what a specified span does in the surrounding passage, rather than only what its wording means.",
+        "status": "provisional",
+        "workbookVersion": "0.1"
+      },
+      {
+        "id": "OP-COUNTEREXAMPLE",
+        "kind": "OP",
+        "name": "Use counterexample to test necessity",
+        "definition": "Recognize that observing a feature without a proposed prerequisite defeats a claim that the prerequisite is necessary.",
+        "status": "provisional",
+        "workbookVersion": "0.1"
+      }
+    ],
+    "errs": [
+      {
+        "id": "ERR-TONE-MISMATCH",
+        "kind": "ERR",
+        "name": "Incorrect emotional or evaluative tone",
+        "definition": "The option attributes a tone contradicted by the passage’s affective framing.",
+        "status": "provisional",
+        "workbookVersion": "0.1"
+      },
+      {
+        "id": "ERR-SPAN-LEAK",
+        "kind": "ERR",
+        "name": "Non-target span imported",
+        "definition": "An option attributes a proposition from outside a designated target span to that span, rather than making a claim licensed by the target span itself.",
+        "status": "provisional",
+        "workbookVersion": "0.1"
+      },
+      {
+        "id": "ERR-UNSUPPORTED-MECHANISM",
+        "kind": "ERR",
+        "name": "Invented explanatory mechanism",
+        "definition": "The option introduces a new explanatory process that the passage or observations do not establish.",
+        "status": "provisional",
+        "workbookVersion": "0.1"
+      },
+      {
+        "id": "ERR-TARGET-SHIFT",
+        "kind": "ERR",
+        "name": "Wrong claim, entity, or evaluated attribute",
+        "definition": "The option changes the entity, claim, causal variable, or attribute being evaluated rather than answering the stated target.",
+        "status": "provisional",
+        "workbookVersion": "0.1"
+      },
+      {
+        "id": "ERR-DIRECTION-REVERSAL",
+        "kind": "ERR",
+        "name": "Reversed directional relationship",
+        "definition": "The choice states an increase for a documented decrease, swaps high and low, or reverses a directional causal relationship.",
+        "status": "provisional",
+        "workbookVersion": "0.1"
+      },
+      {
+        "id": "ERR-ABSENT-COMPARATOR",
+        "kind": "ERR",
+        "name": "Comparison lacks reference evidence",
+        "definition": "The option omits the comparison condition needed to test the target claim, including single-arm evidence with no information about the required alternative.",
+        "status": "provisional",
+        "workbookVersion": "0.1"
+      },
+      {
+        "id": "ERR-UNSUPPORTED-RELATION",
+        "kind": "ERR",
+        "name": "Unestablished logical or semantic link",
+        "definition": "The option asserts a causal, associative, or semantic link between concepts already in view that the passage or observations do not license.",
+        "status": "provisional",
+        "workbookVersion": "0.1"
+      },
+      {
+        "id": "ERR-SURROGATE-OUTCOME",
+        "kind": "ERR",
+        "name": "Proxy substituted for target outcome",
+        "definition": "A choice measures awareness, positive wording, or another correlated-seeming construct instead of the specific behavioral or other outcome named in the claim.",
+        "status": "provisional",
+        "workbookVersion": "0.1"
+      },
+      {
+        "id": "ERR-OPPOSITE-EVIDENCE",
+        "kind": "ERR",
+        "name": "Hypothetical evidence supports opposite direction",
+        "definition": "A hypothetical-if-true answer would weaken, rather than support, the target claim (or vice versa) while remaining conceivable.",
+        "status": "provisional",
+        "workbookVersion": "0.1"
+      },
+      {
+        "id": "ERR-WRONG-COMPARISON",
+        "kind": "ERR",
+        "name": "Wrong contrast for target relationship",
+        "definition": "The option keeps the target population and variables in view but uses a contrast that cannot test the claim, such as within-condition extremes or separate thresholds.",
+        "status": "provisional",
+        "workbookVersion": "0.1"
+      },
+      {
+        "id": "ERR-DATA-VALUE-ERROR",
+        "kind": "ERR",
+        "name": "Misstated graph or table values",
+        "definition": "A choice cites numerical measurements differing materially from supplied data or their official textual rendering, without inherently reversing the qualitative direction.",
+        "status": "provisional",
+        "workbookVersion": "0.1"
+      },
+      {
+        "id": "ERR-WRONG-GROUP",
+        "kind": "ERR",
+        "name": "Outcome confined to non-exposed group",
+        "definition": "The option measures the outcome in the wrong target population or exposure arm; non-exposed-only evidence is provisional because it can overlap absent-comparator defects.",
+        "status": "provisional",
+        "workbookVersion": "0.1"
+      },
+      {
+        "id": "ERR-LEVEL-VS-CHANGE",
+        "kind": "ERR",
+        "name": "Status mistaken for change",
+        "definition": "A point-in-time level or distribution is offered as evidence for or against an effect/change claim without a relevant change or causal contrast.",
+        "status": "provisional",
+        "workbookVersion": "0.1"
+      },
+      {
+        "id": "ERR-SOURCE-CONTRADICTION",
+        "kind": "ERR",
+        "name": "Contradicts explicit textual observation",
+        "definition": "A choice asserts the opposite of an established observation or premise outside the narrower directional or tone situations.",
+        "status": "provisional",
+        "workbookVersion": "0.1"
+      },
+      {
+        "id": "ERR-RESPONSE-TYPE-SHIFT",
+        "kind": "ERR",
+        "name": "Recasts conclusion as recommendation",
+        "definition": "The choice changes an author’s argumentative response into a proposed future research action, independently of the factual claim.",
+        "status": "provisional",
+        "workbookVersion": "0.1"
+      }
+    ],
+    "causes": [
+      {
+        "id": "CAUSE-TRANSIENT-EXECUTION-SLIP",
+        "kind": "CAUSE",
+        "name": "Temporary execution slip",
+        "definition": "The student appears to have a stable representation of the relationship but selects or maps the opposite answer in the moment.",
+        "status": "provisional",
+        "workbookVersion": "0.1"
+      },
+      {
+        "id": "CAUSE-UNSTABLE-DIRECTION-MODEL",
+        "kind": "CAUSE",
+        "name": "Unstable relationship-direction model",
+        "definition": "The student sometimes misconstrues which way a stated relationship runs when using it to evaluate options.",
+        "status": "provisional",
+        "workbookVersion": "0.1"
+      },
+      {
+        "id": "CAUSE-CRITICAL-TERM-MISINTERPRETATION",
+        "kind": "CAUSE",
+        "name": "Critical term misunderstood in context",
+        "definition": "Misunderstanding a key term changes how the student represents the passage claim.",
+        "status": "provisional",
+        "workbookVersion": "0.1"
+      },
+      {
+        "id": "CAUSE-FREQUENCY-AS-COMPREHENSION-PROXY",
+        "kind": "CAUSE",
+        "name": "Frequency treated as proof of understanding",
+        "definition": "The student supplies a frequency-to-understanding relationship that the text does not support.",
+        "status": "provisional",
+        "workbookVersion": "0.1"
+      },
+      {
+        "id": "CAUSE-OUTCOME-CHANGE-AS-CAUSAL-EVIDENCE",
+        "kind": "CAUSE",
+        "name": "Any outcome change treated as causal evidence",
+        "definition": "The student treats an observed outcome change as sufficient to challenge a claim about one particular cause.",
+        "status": "provisional",
+        "workbookVersion": "0.1"
+      },
+      {
+        "id": "CAUSE-COMPARISON-REQUIREMENT-OMITTED",
+        "kind": "CAUSE",
+        "name": "Needed comparison omitted",
+        "definition": "The student can identify the disputed factor but omits a comparison that bears on whether that factor matters.",
+        "status": "provisional",
+        "workbookVersion": "0.1"
+      }
+    ],
+    "edges": {
+      "allowed": [
+        {
+          "from": "OP-CLAIM",
+          "to": "OP-EVIDENCE",
+          "basis": "related_ids"
+        },
+        {
+          "from": "OP-CLAIM",
+          "to": "OP-GROUP-COMP",
+          "basis": "related_ids"
+        },
+        {
+          "from": "OP-VOICE",
+          "to": "OP-STANCE",
+          "basis": "related_ids"
+        },
+        {
+          "from": "OP-VOICE",
+          "to": "OP-CLAIM",
+          "basis": "related_ids"
+        },
+        {
+          "from": "OP-STANCE",
+          "to": "OP-VOICE",
+          "basis": "related_ids"
+        },
+        {
+          "from": "OP-STANCE",
+          "to": "OP-DIRECTION",
+          "basis": "related_ids"
+        },
+        {
+          "from": "OP-DIRECTION",
+          "to": "OP-PROXY",
+          "basis": "related_ids"
+        },
+        {
+          "from": "OP-DIRECTION",
+          "to": "OP-GROUP-COMP",
+          "basis": "related_ids"
+        },
+        {
+          "from": "OP-EVIDENCE",
+          "to": "OP-CLAIM",
+          "basis": "related_ids"
+        },
+        {
+          "from": "OP-EVIDENCE",
+          "to": "OP-GROUP-COMP",
+          "basis": "related_ids"
+        },
+        {
+          "from": "OP-EVIDENCE",
+          "to": "OP-DATA-READ",
+          "basis": "related_ids"
+        },
+        {
+          "from": "OP-GROUP-COMP",
+          "to": "OP-EVIDENCE",
+          "basis": "related_ids"
+        },
+        {
+          "from": "OP-GROUP-COMP",
+          "to": "OP-CONFOUND",
+          "basis": "related_ids"
+        },
+        {
+          "from": "OP-CONFOUND",
+          "to": "OP-GROUP-COMP",
+          "basis": "related_ids"
+        },
+        {
+          "from": "OP-CONFOUND",
+          "to": "OP-SCOPE",
+          "basis": "related_ids"
+        },
+        {
+          "from": "OP-DATA-READ",
+          "to": "OP-PROXY",
+          "basis": "related_ids"
+        },
+        {
+          "from": "OP-DATA-READ",
+          "to": "OP-EVIDENCE",
+          "basis": "related_ids"
+        },
+        {
+          "from": "OP-PROXY",
+          "to": "OP-DATA-READ",
+          "basis": "related_ids"
+        },
+        {
+          "from": "OP-PROXY",
+          "to": "OP-DIRECTION",
+          "basis": "related_ids"
+        },
+        {
+          "from": "OP-SCOPE",
+          "to": "OP-COUNTEREXAMPLE",
+          "basis": "related_ids"
+        },
+        {
+          "from": "OP-SCOPE",
+          "to": "OP-EVIDENCE",
+          "basis": "related_ids"
+        },
+        {
+          "from": "OP-CONTEXT",
+          "to": "OP-FUNCTION",
+          "basis": "related_ids"
+        },
+        {
+          "from": "OP-CONTEXT",
+          "to": "OP-SCOPE",
+          "basis": "related_ids"
+        },
+        {
+          "from": "OP-FUNCTION",
+          "to": "OP-CONTEXT",
+          "basis": "related_ids"
+        },
+        {
+          "from": "OP-COUNTEREXAMPLE",
+          "to": "OP-SCOPE",
+          "basis": "related_ids"
+        },
+        {
+          "from": "OP-COUNTEREXAMPLE",
+          "to": "OP-EVIDENCE",
+          "basis": "related_ids"
+        },
+        {
+          "from": "ERR-TONE-MISMATCH",
+          "to": "ERR-SOURCE-CONTRADICTION",
+          "basis": "related_ids"
+        },
+        {
+          "from": "ERR-SPAN-LEAK",
+          "to": "ERR-TARGET-SHIFT",
+          "basis": "related_ids"
+        },
+        {
+          "from": "ERR-UNSUPPORTED-MECHANISM",
+          "to": "ERR-UNSUPPORTED-RELATION",
+          "basis": "related_ids"
+        },
+        {
+          "from": "ERR-TARGET-SHIFT",
+          "to": "ERR-WRONG-COMPARISON",
+          "basis": "related_ids"
+        },
+        {
+          "from": "ERR-DIRECTION-REVERSAL",
+          "to": "ERR-DATA-VALUE-ERROR",
+          "basis": "related_ids"
+        },
+        {
+          "from": "ERR-ABSENT-COMPARATOR",
+          "to": "ERR-UNSUPPORTED-RELATION",
+          "basis": "related_ids"
+        },
+        {
+          "from": "ERR-UNSUPPORTED-RELATION",
+          "to": "ERR-UNSUPPORTED-MECHANISM",
+          "basis": "related_ids"
+        },
+        {
+          "from": "ERR-UNSUPPORTED-RELATION",
+          "to": "ERR-ABSENT-COMPARATOR",
+          "basis": "related_ids"
+        },
+        {
+          "from": "ERR-SURROGATE-OUTCOME",
+          "to": "ERR-TARGET-SHIFT",
+          "basis": "related_ids"
+        },
+        {
+          "from": "ERR-OPPOSITE-EVIDENCE",
+          "to": "ERR-SOURCE-CONTRADICTION",
+          "basis": "related_ids"
+        },
+        {
+          "from": "ERR-WRONG-COMPARISON",
+          "to": "ERR-LEVEL-VS-CHANGE",
+          "basis": "related_ids"
+        },
+        {
+          "from": "ERR-DATA-VALUE-ERROR",
+          "to": "ERR-DIRECTION-REVERSAL",
+          "basis": "related_ids"
+        },
+        {
+          "from": "ERR-WRONG-GROUP",
+          "to": "ERR-WRONG-COMPARISON",
+          "basis": "related_ids"
+        },
+        {
+          "from": "ERR-LEVEL-VS-CHANGE",
+          "to": "ERR-WRONG-COMPARISON",
+          "basis": "related_ids"
+        },
+        {
+          "from": "ERR-SOURCE-CONTRADICTION",
+          "to": "ERR-OPPOSITE-EVIDENCE",
+          "basis": "related_ids"
+        },
+        {
+          "from": "ERR-RESPONSE-TYPE-SHIFT",
+          "to": "ERR-TARGET-SHIFT",
+          "basis": "related_ids"
+        },
+        {
+          "from": "CAUSE-TRANSIENT-EXECUTION-SLIP",
+          "to": "CAUSE-UNSTABLE-DIRECTION-MODEL",
+          "basis": "related_ids"
+        },
+        {
+          "from": "CAUSE-UNSTABLE-DIRECTION-MODEL",
+          "to": "CAUSE-TRANSIENT-EXECUTION-SLIP",
+          "basis": "related_ids"
+        },
+        {
+          "from": "CAUSE-CRITICAL-TERM-MISINTERPRETATION",
+          "to": "CAUSE-FREQUENCY-AS-COMPREHENSION-PROXY",
+          "basis": "related_ids"
+        },
+        {
+          "from": "CAUSE-FREQUENCY-AS-COMPREHENSION-PROXY",
+          "to": "CAUSE-CRITICAL-TERM-MISINTERPRETATION",
+          "basis": "related_ids"
+        },
+        {
+          "from": "CAUSE-OUTCOME-CHANGE-AS-CAUSAL-EVIDENCE",
+          "to": "CAUSE-COMPARISON-REQUIREMENT-OMITTED",
+          "basis": "related_ids"
+        },
+        {
+          "from": "CAUSE-COMPARISON-REQUIREMENT-OMITTED",
+          "to": "CAUSE-OUTCOME-CHANGE-AS-CAUSAL-EVIDENCE",
+          "basis": "related_ids"
+        }
+      ],
+      "forbidden": [
+        "OP→CAUSE",
+        "ERR→CAUSE"
+      ]
+    }
+  },
+  "probeTemplates": [
+    {
+      "probeId": "PRB-01",
+      "targetId": "PRT-01",
+      "mode": "recall_first",
+      "primaryTemplate": "What do you remember from the part of the passage after [neutral locator]?",
+      "optionalTemplate": "Which details do you remember considering when you chose your answer?",
+      "evidenceGoal": "Records spontaneous recall or explicit non-recall; no source meaning supplied.",
+      "cueingGuard": "No inference of skimming from silence; locator itself cues recall."
+    },
+    {
+      "probeId": "PRB-02",
+      "targetId": "PRT-02",
+      "mode": "retrospective_then_current",
+      "primaryTemplate": "When you first read [exact term], what did you think it meant?",
+      "optionalTemplate": "What does [exact term] mean to you here now?",
+      "evidenceGoal": "Separates reported original meaning from present interpretation.",
+      "cueingGuard": "No synonym, definition or corrective context before response."
+    },
+    {
+      "probeId": "PRB-03",
+      "targetId": "PRT-03",
+      "mode": "retrospective_then_current",
+      "primaryTemplate": "What did you understand this part to mean when you first read it: [exact neutral span]?",
+      "optionalTemplate": "In your own words, what is this part saying now?",
+      "evidenceGoal": "Tests agency, negation, qualification or local meaning.",
+      "cueingGuard": "Quoting span is a cue; log rereading; do not treat as unaided original recall."
+    },
+    {
+      "probeId": "PRB-04",
+      "targetId": "PRT-04",
+      "mode": "retrospective",
+      "primaryTemplate": "What parts of the passage were you considering when you selected [selected option]?",
+      "optionalTemplate": "Was [student-mentioned proposition] part of your thinking at that point, or are you unsure?",
+      "evidenceGoal": "Elicits reported availability or forgetting.",
+      "cueingGuard": "Do not claim memory failure from omission, latency or a yes/no alone."
+    },
+    {
+      "probeId": "PRB-05",
+      "targetId": "PRT-05",
+      "mode": "relation",
+      "primaryTemplate": "How did you understand [student-reported statement 1] and [student-reported statement 2] to relate?",
+      "optionalTemplate": "What connection, if any, did you see between those two parts?",
+      "evidenceGoal": "Distinguishes integration from local interpretation when both are understood.",
+      "cueingGuard": "Do not name contrast, causal direction or correct link in prompt."
+    },
+    {
+      "probeId": "PRB-06",
+      "targetId": "PRT-06",
+      "mode": "warrant",
+      "primaryTemplate": "What led you from [student premise] to [student conclusion]?",
+      "optionalTemplate": "What, if anything, in the passage made you think [student conclusion]?",
+      "evidenceGoal": "Elicits explicit warrant, background belief or guess.",
+      "cueingGuard": "Use student wording; no invented premise; do not insert correct inference."
+    },
+    {
+      "probeId": "PRB-07",
+      "targetId": "PRT-07",
+      "mode": "task",
+      "primaryTemplate": "Before choosing, what did you think the question was asking you to figure out?",
+      "optionalTemplate": "What would an answer need to do, in your own words?",
+      "evidenceGoal": "Separates task representation from option evaluation.",
+      "cueingGuard": "Do not paraphrase stem into correct operation for them."
+    },
+    {
+      "probeId": "PRB-08",
+      "targetId": "PRT-08",
+      "mode": "mapping",
+      "primaryTemplate": "What did [selected option phrase] mean to you when you chose it?",
+      "optionalTemplate": "How did you decide this choice fit the conclusion you had reached?",
+      "evidenceGoal": "Distinguishes mapping and verification from earlier misunderstanding.",
+      "cueingGuard": "No key reveal or assertion that option was incorrect within probe."
+    },
+    {
+      "probeId": "PRB-09",
+      "targetId": "PRT-09",
+      "mode": "clarify",
+      "primaryTemplate": "When you wrote “[exact student span],” what did you mean by that?",
+      "optionalTemplate": "Is there anything else you remember thinking at that point? It is okay if not.",
+      "evidenceGoal": "Clarifies ambiguous meaning or records lack of recall.",
+      "cueingGuard": "No forced guesses or leading alternatives."
+    }
+  ],
+  "boundaryItems": [
+    {
+      "itemId": "B01",
+      "pairId": "PAIR-VOICE-STANCE-1",
+      "boundaryTested": "OP-VOICE vs OP-STANCE",
+      "stem": "Which statement best describes Dr. Patel’s view?",
+      "stimulus": "Dr. Lee argues that community gardens improve neighborhood health mainly by making fresh produce easier to obtain. Dr. Patel agrees that gardens improve health, but attributes the benefit chiefly to neighbors exercising together.",
+      "options": [
+        "Gardening improves health by encouraging shared physical activity.",
+        "Gardening improves health by increasing access to fresh produce.",
+        "Gardening has no measurable effect on neighborhood health.",
+        "Fresh produce is less nutritious than most people assume."
+      ],
+      "key": "A",
+      "focusOption": "B",
+      "rightsStatus": "research-original",
+      "rightsStatusVerbatim": "Original item authored for research; not authorized for commercial reuse without separate review.",
+      "contentSha256": "5b024cc0941dadb49256d4006700b6d65eff03d987ff67a5fda4829a1fc8d14f",
+      "itemVersion": "0.3.0-original-unvalidated",
+      "codingVersion": "0.3.1-draft",
+      "provisionality": "original-unvalidated"
+    },
+    {
+      "itemId": "B02",
+      "pairId": "PAIR-VOICE-STANCE-1",
+      "boundaryTested": "OP-VOICE vs OP-STANCE",
+      "stem": "Which statement best describes how Dr. Patel’s position relates to Dr. Lee’s?",
+      "stimulus": "Dr. Lee argues that community gardens improve neighborhood health mainly by making fresh produce easier to obtain. Dr. Patel agrees that gardens improve health, but attributes the benefit chiefly to neighbors exercising together.",
+      "options": [
+        "Patel rejects the claim that gardens improve health.",
+        "Patel and Lee attribute the benefit to the same cause.",
+        "Patel accepts the health benefit but challenges Lee’s proposed explanation.",
+        "Patel provides evidence that fresh produce is widely available."
+      ],
+      "key": "C",
+      "focusOption": "B",
+      "rightsStatus": "research-original",
+      "rightsStatusVerbatim": "Original item authored for research; not authorized for commercial reuse without separate review.",
+      "contentSha256": "4e3c87ddbf24e4cb8fc133e3c05492fb096a961cecf65f88fd84cfdef2487682",
+      "itemVersion": "0.3.0-original-unvalidated",
+      "codingVersion": "0.3.1-draft",
+      "provisionality": "original-unvalidated"
+    },
+    {
+      "itemId": "B03",
+      "pairId": "PAIR-VOICE-STANCE-2",
+      "boundaryTested": "OP-VOICE vs OP-STANCE",
+      "stem": "Which claim belongs to Professor Chen?",
+      "stimulus": "Professor Gomez claims that wetlands reduce flood damage primarily because their soil absorbs rainwater. Professor Chen agrees that wetlands reduce flood damage but says their main role is to slow water moving across the surface.",
+      "options": [
+        "Wetlands increase the speed of surface water.",
+        "Wetlands reduce damage mainly by slowing surface water.",
+        "Wetlands have no effect on flood damage.",
+        "Wetlands reduce damage mainly through soil absorption."
+      ],
+      "key": "B",
+      "focusOption": "D",
+      "rightsStatus": "research-original",
+      "rightsStatusVerbatim": "Original item authored for research; not authorized for commercial reuse without separate review.",
+      "contentSha256": "2cdab565bbf7454daf9a941bd49d0d2b1731b3c7221efe6b964ef70bd39c4d0d",
+      "itemVersion": "0.3.0-original-unvalidated",
+      "codingVersion": "0.3.1-draft",
+      "provisionality": "original-unvalidated"
+    },
+    {
+      "itemId": "B04",
+      "pairId": "PAIR-VOICE-STANCE-2",
+      "boundaryTested": "OP-VOICE vs OP-STANCE",
+      "stem": "Which statement best characterizes the relationship between the professors’ positions?",
+      "stimulus": "Professor Gomez claims that wetlands reduce flood damage primarily because their soil absorbs rainwater. Professor Chen agrees that wetlands reduce flood damage but says their main role is to slow water moving across the surface.",
+      "options": [
+        "They agree about the benefit but propose different primary mechanisms.",
+        "They dispute whether wetlands affect flood damage.",
+        "Chen adds evidence that supports Gomez’s mechanism.",
+        "They agree about soil absorption as the primary mechanism."
+      ],
+      "key": "A",
+      "focusOption": "D",
+      "rightsStatus": "research-original",
+      "rightsStatusVerbatim": "Original item authored for research; not authorized for commercial reuse without separate review.",
+      "contentSha256": "d8e29857ba6320b16632d1dce1ecaa3fba94bf8753aa847916443a2d4040a4c4",
+      "itemVersion": "0.3.0-original-unvalidated",
+      "codingVersion": "0.3.1-draft",
+      "provisionality": "original-unvalidated"
+    },
+    {
+      "itemId": "B05",
+      "pairId": "PAIR-FUNCTION-CONTEXT",
+      "boundaryTested": "OP-FUNCTION vs OP-CONTEXT",
+      "stem": "As used in the passage, “a bridge between two opposing camps” most nearly refers to",
+      "stimulus": "The committee had debated the transit plan for months. Its chair called the final proposal “a bridge between two opposing camps,” because it retained the downtown route while adding the suburban stops requested by critics.",
+      "options": [
+        "a dispute that prevents the committee from acting.",
+        "a literal walkway connecting two neighborhoods.",
+        "a compromise that combines demands from both sides.",
+        "a trip between downtown and the suburbs."
+      ],
+      "key": "C",
+      "focusOption": "B",
+      "rightsStatus": "research-original",
+      "rightsStatusVerbatim": "Original item authored for research; not authorized for commercial reuse without separate review.",
+      "contentSha256": "12e8834f036a4d3b4b6df82fee53932fad6d05cd3d2090cf4d7d2d6628e7ef50",
+      "itemVersion": "0.3.0-original-unvalidated",
+      "codingVersion": "0.3.1-draft",
+      "provisionality": "original-unvalidated"
+    },
+    {
+      "itemId": "B06",
+      "pairId": "PAIR-FUNCTION-CONTEXT",
+      "boundaryTested": "OP-FUNCTION vs OP-CONTEXT",
+      "stem": "What is the main function of the sentence containing “a bridge between two opposing camps”?",
+      "stimulus": "The committee had debated the transit plan for months. Its chair called the final proposal “a bridge between two opposing camps,” because it retained the downtown route while adding the suburban stops requested by critics.",
+      "options": [
+        "It explains how the proposal accommodates competing demands.",
+        "It proves that all committee members support the plan.",
+        "It introduces a new disagreement about the downtown route.",
+        "It shifts the discussion from transit to neighborhood architecture."
+      ],
+      "key": "A",
+      "focusOption": "B",
+      "rightsStatus": "research-original",
+      "rightsStatusVerbatim": "Original item authored for research; not authorized for commercial reuse without separate review.",
+      "contentSha256": "72006df7c8aa03e1c029836233f3d1cc5554e9f68e112260526e39061b261e34",
+      "itemVersion": "0.3.0-original-unvalidated",
+      "codingVersion": "0.3.1-draft",
+      "provisionality": "original-unvalidated"
+    },
+    {
+      "itemId": "B07",
+      "pairId": "PAIR-GROUP-COMPARISON-1",
+      "boundaryTested": "ERR-WRONG-GROUP vs ERR-WRONG-COMPARISON",
+      "stem": "Which finding would most directly challenge the school’s claim?",
+      "stimulus": "A school claims that a new reading app improves vocabulary more than paper practice for third graders.",
+      "options": [
+        "Third graders using the app report enjoying reading more.",
+        "Third graders using paper show larger vocabulary gains than third graders using the app.",
+        "Adults using the app show larger vocabulary gains than adults using paper.",
+        "Third graders using the app spend more time reading at home."
+      ],
+      "key": "B",
+      "focusOption": "C",
+      "rightsStatus": "research-original",
+      "rightsStatusVerbatim": "Original item authored for research; not authorized for commercial reuse without separate review.",
+      "contentSha256": "f6e259012a22a027ce0543cc19839cbbe285122ac26109f9a708d36a8759fc06",
+      "itemVersion": "0.3.0-original-unvalidated",
+      "codingVersion": "0.3.1-draft",
+      "provisionality": "original-unvalidated"
+    },
+    {
+      "itemId": "B08",
+      "pairId": "PAIR-GROUP-COMPARISON-1",
+      "boundaryTested": "ERR-WRONG-GROUP vs ERR-WRONG-COMPARISON",
+      "stem": "Which finding would most directly challenge the school’s claim?",
+      "stimulus": "A school claims that a new reading app improves vocabulary more than paper practice for third graders.",
+      "options": [
+        "The app includes more pictures than the paper materials.",
+        "Third graders already familiar with the app prefer it to paper.",
+        "Within the app group, students with the largest gains read more pages than students with the smallest gains.",
+        "Third graders using paper show larger vocabulary gains than third graders using the app."
+      ],
+      "key": "D",
+      "focusOption": "C",
+      "rightsStatus": "research-original",
+      "rightsStatusVerbatim": "Original item authored for research; not authorized for commercial reuse without separate review.",
+      "contentSha256": "462ff70f6516a5b5ab60a187fff5da74f11cc12420af22d57e799a087c2e44bd",
+      "itemVersion": "0.3.0-original-unvalidated",
+      "codingVersion": "0.3.1-draft",
+      "provisionality": "original-unvalidated"
+    },
+    {
+      "itemId": "B09",
+      "pairId": "PAIR-GROUP-COMPARISON-2",
+      "boundaryTested": "ERR-WRONG-GROUP vs ERR-WRONG-COMPARISON",
+      "stem": "Which result would most directly challenge the grower’s claim?",
+      "stimulus": "A grower claims that adding a new fertilizer increases tomato yield compared with using no fertilizer.",
+      "options": [
+        "The fertilizer costs more than the grower expected.",
+        "Unfertilized plots produce more tomatoes late in the season than early in the season, with no information about fertilized plots.",
+        "Some fertilized plots receive more sunlight than others.",
+        "Fertilized and unfertilized plots produce the same average yield."
+      ],
+      "key": "D",
+      "focusOption": "B",
+      "rightsStatus": "research-original",
+      "rightsStatusVerbatim": "Original item authored for research; not authorized for commercial reuse without separate review.",
+      "contentSha256": "e2a5c6d18add85ad92679abba8f166a9e02321bb87a4ced2edf7d1df35589701",
+      "itemVersion": "0.3.0-original-unvalidated",
+      "codingVersion": "0.3.1-draft",
+      "provisionality": "original-unvalidated"
+    },
+    {
+      "itemId": "B10",
+      "pairId": "PAIR-GROUP-COMPARISON-2",
+      "boundaryTested": "ERR-WRONG-GROUP vs ERR-WRONG-COMPARISON",
+      "stem": "Which result would most directly challenge the grower’s claim?",
+      "stimulus": "A grower claims that adding a new fertilizer increases tomato yield compared with using no fertilizer.",
+      "options": [
+        "Unfertilized plots produce a higher average yield than fertilized plots.",
+        "Among fertilized plots, the tallest plants produce more tomatoes than the shortest plants.",
+        "The fertilizer packaging lists several minerals.",
+        "The grower uses the same tomato variety in every plot."
+      ],
+      "key": "A",
+      "focusOption": "B",
+      "rightsStatus": "research-original",
+      "rightsStatusVerbatim": "Original item authored for research; not authorized for commercial reuse without separate review.",
+      "contentSha256": "87dd266cb2433df2320adf7aa36e3e11e06d735e7c817b69d03954dce34d9856",
+      "itemVersion": "0.3.0-original-unvalidated",
+      "codingVersion": "0.3.1-draft",
+      "provisionality": "original-unvalidated"
+    },
+    {
+      "itemId": "B11",
+      "pairId": "PAIR-MECHANISM-RELATION-1",
+      "boundaryTested": "ERR-UNSUPPORTED-MECHANISM vs ERR-UNSUPPORTED-RELATION",
+      "stem": "Which conclusion is best supported by the report?",
+      "stimulus": "After a library extended its weekend hours, weekend visits increased. The report gives no information about why visits increased.",
+      "options": [
+        "The library became the most popular weekend destination in the city.",
+        "Weekend hours and weekend visits both increased during the reported period.",
+        "Longer hours improved every visitor’s reading comprehension.",
+        "Longer hours caused the increase because commuters used the library to run weekday errands."
+      ],
+      "key": "B",
+      "focusOption": "D",
+      "rightsStatus": "research-original",
+      "rightsStatusVerbatim": "Original item authored for research; not authorized for commercial reuse without separate review.",
+      "contentSha256": "42846b65082aabb640cbf5111fb441e1d51f8c4d21789ac2b66c14036691aede",
+      "itemVersion": "0.3.0-original-unvalidated",
+      "codingVersion": "0.3.1-draft",
+      "provisionality": "original-unvalidated"
+    },
+    {
+      "itemId": "B12",
+      "pairId": "PAIR-MECHANISM-RELATION-1",
+      "boundaryTested": "ERR-UNSUPPORTED-MECHANISM vs ERR-UNSUPPORTED-RELATION",
+      "stem": "Which conclusion is best supported by the report?",
+      "stimulus": "After a library extended its weekend hours, weekend visits increased. The report gives no information about why visits increased.",
+      "options": [
+        "Every weekend visitor stayed longer than before.",
+        "The library’s weekday visits must have decreased.",
+        "Weekend hours and weekend visits both increased during the reported period.",
+        "The longer weekend hours caused the increase in weekend visits."
+      ],
+      "key": "C",
+      "focusOption": "D",
+      "rightsStatus": "research-original",
+      "rightsStatusVerbatim": "Original item authored for research; not authorized for commercial reuse without separate review.",
+      "contentSha256": "1f57d76f0cf54c328a812c8c8d4affa8106e5d6b5f7bf3cfd779eedc36ccb8ef",
+      "itemVersion": "0.3.0-original-unvalidated",
+      "codingVersion": "0.3.1-draft",
+      "provisionality": "original-unvalidated"
+    },
+    {
+      "itemId": "B13",
+      "pairId": "PAIR-MECHANISM-RELATION-2",
+      "boundaryTested": "ERR-UNSUPPORTED-MECHANISM vs ERR-UNSUPPORTED-RELATION",
+      "stem": "Which statement is best supported?",
+      "stimulus": "A museum changed the wording of several exhibit labels. Visitors then spent more time at those exhibits. No other visitor behavior was measured.",
+      "options": [
+        "The museum’s entire collection became more popular.",
+        "The new labels made visitors feel like experts, which caused them to stay longer.",
+        "Visitors understood every revised label.",
+        "The label change and increased viewing time occurred in the same reported period."
+      ],
+      "key": "D",
+      "focusOption": "B",
+      "rightsStatus": "research-original",
+      "rightsStatusVerbatim": "Original item authored for research; not authorized for commercial reuse without separate review.",
+      "contentSha256": "b100264ff5a72cfeaebbaec1584153f7841ed8fc7daf93cdafc4d85ae25d93c5",
+      "itemVersion": "0.3.0-original-unvalidated",
+      "codingVersion": "0.3.1-draft",
+      "provisionality": "original-unvalidated"
+    },
+    {
+      "itemId": "B14",
+      "pairId": "PAIR-MECHANISM-RELATION-2",
+      "boundaryTested": "ERR-UNSUPPORTED-MECHANISM vs ERR-UNSUPPORTED-RELATION",
+      "stem": "Which statement is best supported?",
+      "stimulus": "A museum changed the wording of several exhibit labels. Visitors then spent more time at those exhibits. No other visitor behavior was measured.",
+      "options": [
+        "The label change and increased viewing time occurred in the same reported period.",
+        "The revised labels caused visitors to spend more time at the exhibits.",
+        "Visitors preferred every new label to every old label.",
+        "The change increased the museum’s total ticket sales."
+      ],
+      "key": "A",
+      "focusOption": "B",
+      "rightsStatus": "research-original",
+      "rightsStatusVerbatim": "Original item authored for research; not authorized for commercial reuse without separate review.",
+      "contentSha256": "7753f36350019a5c367fb7d7002bfff79dd406a0f1e476520d35b1124812052f",
+      "itemVersion": "0.3.0-original-unvalidated",
+      "codingVersion": "0.3.1-draft",
+      "provisionality": "original-unvalidated"
+    },
+    {
+      "itemId": "B15",
+      "pairId": "PAIR-DIRECTION-OPPOSITE",
+      "boundaryTested": "ERR-DIRECTION-REVERSAL vs ERR-OPPOSITE-EVIDENCE",
+      "stem": "Which observation from the trial, if any, describes the reported result?",
+      "stimulus": "In a field trial, plots that received irrigation produced lower yields than plots that received no irrigation. A farmer predicts that irrigation will raise yields in a different field next season.",
+      "options": [
+        "Both groups produced identical yields.",
+        "The trial measured rainfall but not yield.",
+        "Irrigated plots produced lower yields than unirrigated plots.",
+        "Irrigated plots produced higher yields than unirrigated plots."
+      ],
+      "key": "C",
+      "focusOption": "D",
+      "rightsStatus": "research-original",
+      "rightsStatusVerbatim": "Original item authored for research; not authorized for commercial reuse without separate review.",
+      "contentSha256": "a896600fb5431a610de136f59f52cefe3d4b03ea6ceaa11de7f0012ca149c046",
+      "itemVersion": "0.3.0-original-unvalidated",
+      "codingVersion": "0.3.1-draft",
+      "provisionality": "original-unvalidated"
+    },
+    {
+      "itemId": "B16",
+      "pairId": "PAIR-DIRECTION-OPPOSITE",
+      "boundaryTested": "ERR-DIRECTION-REVERSAL vs ERR-OPPOSITE-EVIDENCE",
+      "stem": "Which new result in the different field would most weaken the farmer’s prediction?",
+      "stimulus": "In a field trial, plots that received irrigation produced lower yields than plots that received no irrigation. A farmer predicts that irrigation will raise yields in a different field next season.",
+      "options": [
+        "The farmer uses the same irrigation equipment as before.",
+        "Irrigated plots produce lower yields than unirrigated plots.",
+        "The field receives less rainfall than expected.",
+        "Irrigated plots produce higher yields than unirrigated plots."
+      ],
+      "key": "B",
+      "focusOption": "D",
+      "rightsStatus": "research-original",
+      "rightsStatusVerbatim": "Original item authored for research; not authorized for commercial reuse without separate review.",
+      "contentSha256": "20d54395f2f5323ca1b6685cf30622f9c5473f92f0eff5ede18e681bc6210345",
+      "itemVersion": "0.3.0-original-unvalidated",
+      "codingVersion": "0.3.1-draft",
+      "provisionality": "original-unvalidated"
+    },
+    {
+      "itemId": "B17",
+      "pairId": "PAIR-SPAN-TARGET",
+      "boundaryTested": "ERR-SPAN-LEAK vs ERR-TARGET-SHIFT",
+      "stem": "Which statement best describes what Nina says in the target sentence? Use context to interpret the metaphor, but attribute to the target sentence only the claim it expresses.",
+      "stimulus": "Nina first disliked the library’s uncomfortable chairs. After discovering a quiet reading room, she changed her mind. [Target sentence] “The library was my harbor,” she said. [/Target sentence] Her apartment overlooked a noisy street.",
+      "options": [
+        "Nina says that the library was a literal shelter for ships.",
+        "Nina presents the library as a place of refuge.",
+        "Nina says that uncomfortable chairs made the library physically unwelcoming.",
+        "Nina says that the street outside her apartment is a place of refuge."
+      ],
+      "key": "B",
+      "focusOption": "C",
+      "rightsStatus": "research-original",
+      "rightsStatusVerbatim": "Original item authored for research; not authorized for commercial reuse without separate review.",
+      "contentSha256": "e557ecc0b39c833db000616cb120b35f6cb5e4c19d84379565fc79274505614f",
+      "itemVersion": "0.3.1-original-unvalidated",
+      "codingVersion": "0.3.1-draft",
+      "provisionality": "original-unvalidated"
+    },
+    {
+      "itemId": "B18",
+      "pairId": "PAIR-SPAN-TARGET",
+      "boundaryTested": "ERR-SPAN-LEAK vs ERR-TARGET-SHIFT",
+      "stem": "Which statement best explains the metaphor “harbor” in Nina’s description of the library?",
+      "stimulus": "Nina first disliked the library’s uncomfortable chairs. After discovering a quiet reading room, she changed her mind. “The library was my harbor,” she said. Her apartment overlooked a noisy street.",
+      "options": [
+        "The library had comfortable chairs from the beginning.",
+        "The library contained a literal shelter for ships.",
+        "The street outside Nina’s apartment provided a peaceful refuge.",
+        "The library offered Nina a peaceful refuge."
+      ],
+      "key": "D",
+      "focusOption": "C",
+      "rightsStatus": "research-original",
+      "rightsStatusVerbatim": "Original item authored for research; not authorized for commercial reuse without separate review.",
+      "contentSha256": "79ffad64f2b4dc04558fcce36f3c5585f07d80e4b7d3759374003c3f35ea41da",
+      "itemVersion": "0.3.1-original-unvalidated",
+      "codingVersion": "0.3.1-draft",
+      "provisionality": "original-unvalidated"
+    }
+  ],
+  "decisionProtocol": {
+    "probeRule": "only_when_next_actions_differ",
+    "probeRuleStatement": "Would different probe outcomes lead to different actions?",
+    "unknownRule": "Leave cause_state=unknown when evidence is missing or outcomes remain mixed.",
+    "maxProbesPerLoop": 1
+  }
+}
