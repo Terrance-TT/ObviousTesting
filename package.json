@@ -6,16 +6,32 @@
   "scripts": {
     "export:taxonomy": "tsx scripts/export-taxonomy/main.ts",
     "seed": "tsx scripts/seed/seed.ts",
+    "seed:db": "tsx scripts/seed-db/seed-db.ts",
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "check:workbook-isolation": "node scripts/ci/no-workbook-imports.mjs",
     "test": "vitest run",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "better-sqlite3": "^11.10.0",
+    "drizzle-orm": "^0.44.7",
+    "next": "^15.5.29",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
     "xlsx": "^0.18.5"
   },
   "devDependencies": {
+    "@types/better-sqlite3": "^7.6.13",
     "@types/node": "^20.14.0",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "autoprefixer": "^10.7.1",
     "eslint": "^9.15.0",
+    "postcss": "^8.5.34",
+    "tailwindcss": "^3.4.19",
     "tsx": "^4.19.0",
     "typescript": "^5.6.0",
     "typescript-eslint": "^8.15.0",

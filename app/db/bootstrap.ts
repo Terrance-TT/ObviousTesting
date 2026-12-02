@@ -1,0 +1,134 @@
+/**
+ * DDL authority for the operational store: tables, closed-enum checks, and the
+ * immutability triggers on analysis_runs. Runs are never edited or deleted —
+ * corrections create a new run with supersedes_run_id (locked decision), so
+ * the database itself refuses UPDATE and DELETE on the table.
+ */
+import type Database from 'better-sqlite3'
+
+const MISSING = "'UNKNOWN', 'NOT_COLLECTED', 'NOT_APPLICABLE'"
+
+export const SCHEMA_SQL = `
+CREATE TABLE IF NOT EXISTS users (
+  id TEXT PRIMARY KEY,
+  alias TEXT,
+  alias_encrypted TEXT,
+  age_band TEXT NOT NULL CHECK (age_band IN ('under-13', '13-17', '18-plus')),
+  consent_version TEXT NOT NULL,
+  consent_granted_at TEXT NOT NULL,
+  deleted_at TEXT,
+  created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS items (
+  item_id TEXT PRIMARY KEY,
+  pair_id TEXT NOT NULL,
+  boundary_tested TEXT NOT NULL,
+  stem TEXT NOT NULL,
+  stimulus TEXT NOT NULL,
+  options TEXT NOT NULL,
+  answer_key TEXT NOT NULL,
+  focus_option TEXT,
+  rights_status TEXT NOT NULL,
+  rights_status_verbatim TEXT NOT NULL,
+  content_sha256 TEXT NOT NULL,
+  item_version TEXT NOT NULL,
+  coding_version TEXT NOT NULL,
+  provisionality TEXT NOT NULL CHECK (provisionality = 'original-unvalidated'),
+  release_version TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS attempts (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users(id),
+  item_id TEXT NOT NULL REFERENCES items(item_id),
+  selected TEXT,
+  started_at TEXT NOT NULL,
+  answered_at TEXT,
+  is_correct INTEGER,
+  CHECK ((answered_at IS NULL) = (is_correct IS NULL))
+);
+
+CREATE TABLE IF NOT EXISTS reflections (
+  id TEXT PRIMARY KEY,
+  attempt_id TEXT NOT NULL REFERENCES attempts(id),
+  text TEXT,
+  text_encrypted TEXT,
+  elicited_at TEXT NOT NULL,
+  answer_exposure TEXT NOT NULL CHECK (answer_exposure IN ('SEEN', 'NOT_SEEN', ${MISSING})),
+  feedback_exposure TEXT NOT NULL CHECK (feedback_exposure IN ('SEEN', 'NOT_SEEN', ${MISSING})),
+  instruction_exposure TEXT NOT NULL CHECK (instruction_exposure IN ('SEEN', 'NOT_SEEN', ${MISSING}))
+);
+
+CREATE TABLE IF NOT EXISTS analysis_runs (
+  id TEXT PRIMARY KEY,
+  input_id TEXT NOT NULL REFERENCES reflections(id),
+  taxonomy_release TEXT NOT NULL,
+  model_id TEXT NOT NULL,
+  prompt_version TEXT NOT NULL,
+  status TEXT NOT NULL CHECK (status IN ('running', 'complete', 'failed')),
+  evidence_spans TEXT NOT NULL,
+  steps TEXT NOT NULL,
+  hypotheses TEXT NOT NULL,
+  feedback TEXT,
+  scope_limit TEXT,
+  error TEXT,
+  supersedes_run_id TEXT REFERENCES analysis_runs(id),
+  created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS probe_turns (
+  id TEXT PRIMARY KEY,
+  run_id TEXT NOT NULL REFERENCES analysis_runs(id),
+  probe_id TEXT NOT NULL,
+  template_used TEXT NOT NULL CHECK (template_used IN ('primary', 'optional')),
+  exact_question TEXT NOT NULL,
+  exact_response TEXT,
+  response_state TEXT NOT NULL CHECK (response_state IN ('captured', 'skipped', 'deleted', ${MISSING})),
+  response_encrypted TEXT,
+  target_hypotheses TEXT NOT NULL,
+  supports_hypothesis TEXT,
+  exposure TEXT NOT NULL CHECK (exposure IN ('SEEN', 'NOT_SEEN', ${MISSING})),
+  asked_at TEXT NOT NULL,
+  responded_at TEXT,
+  CHECK ((response_state = 'captured') = (exact_response IS NOT NULL))
+);
+
+CREATE TABLE IF NOT EXISTS feedback_shown (
+  id TEXT PRIMARY KEY,
+  run_id TEXT NOT NULL REFERENCES analysis_runs(id),
+  text TEXT NOT NULL,
+  delivered_at TEXT NOT NULL,
+  provisional INTEGER NOT NULL CHECK (provisional = 1)
+);
+
+CREATE TABLE IF NOT EXISTS outcomes (
+  id TEXT PRIMARY KEY,
+  baseline_attempt_id TEXT NOT NULL REFERENCES attempts(id),
+  fresh_attempt_id TEXT NOT NULL REFERENCES attempts(id),
+  pair_id TEXT NOT NULL,
+  baseline_correct INTEGER NOT NULL CHECK (baseline_correct IN (0, 1)),
+  fresh_correct INTEGER NOT NULL CHECK (fresh_correct IN (0, 1)),
+  baseline_elapsed_ms INTEGER NOT NULL,
+  fresh_elapsed_ms INTEGER NOT NULL,
+  created_at TEXT NOT NULL
+);
+
+CREATE TRIGGER IF NOT EXISTS analysis_runs_no_update
+BEFORE UPDATE ON analysis_runs
+BEGIN
+  SELECT RAISE(ABORT, 'analysis_runs is immutable; insert a superseding run with supersedes_run_id instead');
+END;
+
+CREATE TRIGGER IF NOT EXISTS analysis_runs_no_delete
+BEFORE DELETE ON analysis_runs
+BEGIN
+  SELECT RAISE(ABORT, 'analysis_runs is immutable; records are never deleted');
+END;
+`
+
+/** Applies the DDL to a connection. Safe to call more than once. */
+export function initializeSchema(sqlite: Database.Database): void {
+  sqlite.pragma('foreign_keys = ON')
+  sqlite.exec(SCHEMA_SQL)
+}

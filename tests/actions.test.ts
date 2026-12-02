@@ -1,0 +1,226 @@
+import { afterEach, describe, expect, it } from 'vitest'
+import { eq } from 'drizzle-orm'
+import { createUser, getUser } from '../app/actions/consent'
+import { answerAttempt, startAttempt } from '../app/actions/attempts'
+import { submitReflection } from '../app/actions/reflections'
+import { getRun, runAnalysis } from '../app/actions/runs'
+import { recordFeedbackShown } from '../app/actions/feedback'
+import { recordProbeTurn } from '../app/actions/probes'
+import { recordOutcome } from '../app/actions/outcomes'
+import { deleteAccount } from '../app/actions/account'
+import { createDb } from '../app/db/client'
+import { pinClock } from '../app/db/clock'
+import { getRelease, loadItemsIntoStore } from '../app/db/items'
+import { analysisRuns, attempts, feedbackShown, outcomes, probeTurns, reflections, users } from '../app/db/schema'
+import { decryptAfterDeletion } from '../app/db/crypto'
+import type { OrbitDatabase } from '../app/db/client'
+import { freshStore } from './helpers'
+import type { Database } from 'better-sqlite3'
+
+let sqlite: Database
+let db: OrbitDatabase
+let restoreClock: () => void
+
+afterEach(() => {
+  restoreClock?.()
+  sqlite?.close()
+})
+
+/** Seeds: user, items, baseline attempt on B01 answered wrong, reflection. */
+async function seedLoop(): Promise<{ userId: string; attemptId: string; reflectionId: string }> {
+  const userId = await createUser({ alias: 'Student A', ageBand: '18-plus', consentVersion: 'v1' })
+  const release = getRelease()
+  loadItemsIntoStore(release)
+  const attemptId = await startAttempt({ userId, itemId: 'B01' })
+  await answerAttempt({ attemptId, selected: 'B' }) // wrong pick → two live hypotheses
+  const reflectionId = await submitReflection({
+    attemptId,
+    text: 'I picked B because Patel accepts the benefit.',
+    exposures: { answer: 'SEEN', feedback: 'NOT_SEEN', instruction: 'NOT_APPLICABLE' },
+  })
+  return { userId, attemptId, reflectionId }
+}
+
+describe('server actions — timestamps from the server clock only', () => {
+  it('stamps consent, attempt and reflection times at write time', async () => {
+    const opened = createDb(freshStore())
+    sqlite = opened.sqlite
+    db = opened.db
+    restoreClock = pinClock(() => new Date('2026-12-02T12:00:00Z'))
+
+    await seedLoop()
+
+    const user = db.select().from(users).get()
+    expect(user?.consentGrantedAt).toBe('2026-12-02T12:00:00.000Z')
+    const attempt = db.select().from(attempts).get()
+    expect(attempt?.startedAt).toBe('2026-12-02T12:00:00.000Z')
+    const reflection = db.select().from(reflections).get()
+    expect(reflection?.elicitedAt).toBe('2026-12-02T12:00:00.000Z')
+  })
+
+  it('rejects client-supplied timestamps instead of silently ignoring them', async () => {
+    const opened = createDb(freshStore())
+    sqlite = opened.sqlite
+    db = opened.db
+    restoreClock = pinClock(() => new Date('2026-12-02T12:00:00Z'))
+    const userId = await createUser({ alias: 'S', ageBand: '18-plus', consentVersion: 'v1' })
+    loadItemsIntoStore(getRelease())
+    const attemptId = await startAttempt({ userId, itemId: 'B01' })
+
+    await expect(
+      answerAttempt({ attemptId, selected: 'A', answeredAt: '1999-01-01T00:00:00Z' } as never),
+    ).rejects.toThrow(/client-supplied timestamps/)
+    await expect(
+      createUser({ alias: 'S', ageBand: '18-plus', consentVersion: 'v1', consentGrantedAt: '1999-01-01T00:00:00Z' } as never),
+    ).rejects.toThrow(/client-supplied timestamps/)
+  })
+})
+
+describe('the full loop over the seed pair', () => {
+  it('records run, feedback, probe, fresh attempt and matched outcome', async () => {
+    const opened = createDb(freshStore())
+    sqlite = opened.sqlite
+    db = opened.db
+    let t = 0
+    const stamp = (): Date => new Date(Date.UTC(2026, 11, 2, 12, 0, t++))
+    restoreClock = pinClock(stamp)
+
+    const { userId, attemptId, reflectionId } = await seedLoop()
+
+    // Run the analysis; the wrong pick gates a probe.
+    const runId = await runAnalysis({ reflectionId })
+    const run = await getRun(runId)
+    expect(run?.status).toBe('complete')
+    expect(run?.modelId).toBe('fixture-deterministic-v1')
+    expect(run?.supersedesRunId).toBeNull()
+    const hypotheses = JSON.parse(run?.hypotheses ?? '[]') as Array<{ status: string; decisionIfSupported: string }>
+    expect(hypotheses.filter((h) => h.status === 'live').length).toBe(2)
+
+    // Feedback stored verbatim, provisional.
+    const feedbackId = await recordFeedbackShown({ runId })
+    const shown = db.select().from(feedbackShown).where(eq(feedbackShown.id, feedbackId)).get()
+    expect(shown?.provisional).toBe(1)
+    expect(shown?.text).toContain('provisional')
+
+    // Probe turn stored verbatim.
+    const probeId = await recordProbeTurn({
+      runId,
+      probeId: 'PRB-03',
+      templateUsed: 'primary',
+      exactQuestion: 'When you first read the item, what relationship did you map?',
+      exactResponse: 'I mapped the wrong direction.',
+      responseState: 'captured',
+      targetHypotheses: ['CAUSE-UNSTABLE-DIRECTION-MODEL', 'CAUSE-TRANSIENT-EXECUTION-SLIP'],
+      supportsHypothesis: 'CAUSE-UNSTABLE-DIRECTION-MODEL',
+      exposure: 'SEEN',
+    })
+    const probe = db.select().from(probeTurns).where(eq(probeTurns.id, probeId)).get()
+    expect(probe?.exactResponse).toBe('I mapped the wrong direction.')
+
+    // Fresh item from the same pair, then the outcome.
+    const freshAttemptId = await startAttempt({ userId, itemId: 'B02' })
+    await answerAttempt({ attemptId: freshAttemptId, selected: 'C' })
+    const outcomeId = await recordOutcome({ baselineAttemptId: attemptId, freshAttemptId })
+    const outcome = db.select().from(outcomes).where(eq(outcomes.id, outcomeId)).get()
+    expect(outcome?.pairId).toBe('PAIR-VOICE-STANCE-1')
+    expect(outcome?.baselineCorrect).toBe(0)
+    expect(outcome?.freshCorrect).toBe(1)
+    expect(outcome?.baselineElapsedMs).toBeGreaterThan(0)
+  })
+
+  it('refuses an outcome across different pairs', async () => {
+    const opened = createDb(freshStore())
+    sqlite = opened.sqlite
+    db = opened.db
+    restoreClock = pinClock(() => new Date(Date.UTC(2026, 11, 2, 12, 0, 0)))
+
+    const userId = await createUser({ alias: 'S', ageBand: '18-plus', consentVersion: 'v1' })
+    loadItemsIntoStore(getRelease())
+    const baselineId = await startAttempt({ userId, itemId: 'B01' })
+    await answerAttempt({ attemptId: baselineId, selected: 'A' })
+    const foreignId = await startAttempt({ userId, itemId: 'B03' }) // different pair
+    await answerAttempt({ attemptId: foreignId, selected: 'B' })
+
+    await expect(recordOutcome({ baselineAttemptId: baselineId, freshAttemptId: foreignId })).rejects.toThrow(
+      /Matched-pair violation/,
+    )
+  })
+
+  it('records a failed adapter as a failed run, and a superseding run points back', async () => {
+    const opened = createDb(freshStore())
+    sqlite = opened.sqlite
+    db = opened.db
+    restoreClock = pinClock(() => new Date(Date.UTC(2026, 11, 2, 12, 0, 0)))
+
+    const { reflectionId } = await seedLoop()
+    const failingRunId = await runAnalysis({
+      reflectionId,
+      adapter: {
+        analyze: async () => {
+          throw new Error('provider down')
+        },
+      },
+    })
+    const failed = await getRun(failingRunId)
+    expect(failed?.status).toBe('failed')
+    expect(failed?.error).toBe('provider down')
+
+    const rerunId = await runAnalysis({ reflectionId, supersedesRunId: failingRunId })
+    const rerun = await getRun(rerunId)
+    expect(rerun?.supersedesRunId).toBe(failingRunId)
+    expect(await getRun(failingRunId)).toBeDefined() // original retained
+  })
+})
+
+describe('deletion path', () => {
+  it('encrypts identifiers, keeps the consent record, retains anonymized analyses', async () => {
+    process.env.ORBIT_DELETION_KEY = 'test-deletion-key'
+    const opened = createDb(freshStore())
+    sqlite = opened.sqlite
+    db = opened.db
+    let t = 0
+    restoreClock = pinClock(() => new Date(Date.UTC(2026, 11, 2, 12, 0, t++)))
+
+    const { userId, attemptId, reflectionId } = await seedLoop()
+    const runId = await runAnalysis({ reflectionId })
+    await recordFeedbackShown({ runId })
+    await recordProbeTurn({
+      runId,
+      probeId: 'PRB-02',
+      templateUsed: 'primary',
+      exactQuestion: 'q?',
+      exactResponse: 'My name is Student A and I live at main street.',
+      responseState: 'captured',
+      targetHypotheses: ['CAUSE-TRANSIENT-EXECUTION-SLIP'],
+      exposure: 'SEEN',
+    })
+    const freshId = await startAttempt({ userId, itemId: 'B02' })
+    await answerAttempt({ attemptId: freshId, selected: 'C' })
+    await recordOutcome({ baselineAttemptId: attemptId, freshAttemptId: freshId })
+
+    await deleteAccount({ userId })
+
+    // Identifier gone from plaintext; recoverable only as ciphertext.
+    const user = await getUser(userId)
+    expect(user?.alias).toBeNull()
+    expect(user?.aliasEncrypted).toBeTruthy()
+    expect(decryptAfterDeletion(user?.aliasEncrypted ?? '')).toBe('Student A')
+    // Consent record retained.
+    expect(user?.consentVersion).toBe('v1')
+    expect(user?.consentGrantedAt).toBe('2026-12-02T12:00:00.000Z')
+
+    const reflection = db.select().from(reflections).get()
+    expect(reflection?.text).toBeNull()
+    expect(reflection?.textEncrypted).toBeTruthy()
+
+    const probe = db.select().from(probeTurns).get()
+    expect(probe?.exactResponse).toBeNull()
+    expect(probe?.responseEncrypted).toBeTruthy()
+
+    // Anonymized analyses remain queryable.
+    expect(db.select().from(analysisRuns).all().length).toBe(1)
+    expect(db.select().from(feedbackShown).all().length).toBe(1)
+    expect(db.select().from(outcomes).all().length).toBe(1)
+    expect(db.select().from(attempts).all().length).toBe(2)
+  })
+})
