@@ -14,13 +14,14 @@ import { nowIso } from '../db/clock'
 import { analysisRuns, attempts, items, reflections, type AnalysisRunRow } from '../db/schema'
 import { getRelease } from '../db/items'
 import type { AnalysisAdapter, RunDraft } from '../analysis/types'
-import { FixtureAnalysisAdapter } from '../analysis/fixture'
+import { resolveAnalysisAdapter } from '../analysis/resolve'
 
 export interface RunAnalysisInput {
   reflectionId: string
   /** When correcting a previous run, the run this one supersedes. */
   supersedesRunId?: string
-  /** Test seam: defaults to the fixture adapter; a live provider slots in here. */
+  /** Test seam: defaults to the resolved adapter (live Kimi when a key is
+   * configured, fixture otherwise); a specific adapter can be forced in tests. */
   adapter?: AnalysisAdapter
 }
 
@@ -44,7 +45,7 @@ export async function runAnalysis(input: RunAnalysisInput): Promise<string> {
   const id = randomUUID()
   let draft: RunDraft
   try {
-    draft = await (input.adapter ?? new FixtureAnalysisAdapter()).analyze({
+    draft = await (input.adapter ?? resolveAnalysisAdapter().adapter).analyze({
       reflectionText: reflection.text ?? '',
       item,
       selected: attempt.selected ?? '',
