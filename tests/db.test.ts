@@ -1,4 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { mkdtempSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { eq } from 'drizzle-orm'
 import { createDb } from '../app/db/client'
 import {
@@ -26,6 +29,13 @@ beforeEach(() => {
 
 afterEach(() => {
   sqlite.close()
+})
+
+it('creates the parent directory when it does not exist', () => {
+  const dir = join(mkdtempSync(join(tmpdir(), 'orbit-test-')), 'nested', 'deeper')
+  const opened = createDb(join(dir, 'orbit.db'))
+  expect(opened.db.select().from(items).all()).toEqual([])
+  opened.sqlite.close()
 })
 
 function seedBaseline(): { userId: string; itemId: string; attemptId: string; reflectionId: string } {

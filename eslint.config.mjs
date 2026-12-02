@@ -9,7 +9,7 @@ export default tseslint.config(
     ignores: ['node_modules/**', '.next/**', 'next-env.d.ts', 'releases/**', 'seeds/**', 'data/**'],
   },
   {
-    files: ['scripts/**/*.mjs'],
+    files: ['scripts/**/*.mjs', '*.mjs'],
     languageOptions: { globals: globals.node },
   },
   {

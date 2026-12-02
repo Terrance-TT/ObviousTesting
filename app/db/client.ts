@@ -1,3 +1,5 @@
+import { mkdirSync } from 'node:fs'
+import { dirname } from 'node:path'
 import Database from 'better-sqlite3'
 import { drizzle } from 'drizzle-orm/better-sqlite3'
 import type { BetterSQLite3Database } from 'drizzle-orm/better-sqlite3'
@@ -8,6 +10,8 @@ export type OrbitDatabase = BetterSQLite3Database<typeof schema>
 
 /** Opens a store at `path` (`:memory:` for tests) with schema and triggers applied. */
 export function createDb(path: string): { sqlite: Database.Database; db: OrbitDatabase } {
+  // The db directory may not exist yet (fresh clone, freshly mounted volume).
+  mkdirSync(dirname(path), { recursive: true })
   const sqlite = new Database(path)
   initializeSchema(sqlite)
   return { sqlite, db: drizzle(sqlite, { schema }) }
