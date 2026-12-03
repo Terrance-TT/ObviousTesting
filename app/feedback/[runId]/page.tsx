@@ -57,6 +57,11 @@ export default async function Feedback({ params }: { params: Promise<{ runId: st
     throw new Error(`Probe gate fired for run ${runId} but no probe template is available`)
   }
   const liveHypotheses = run.hypotheses.filter((h) => h.status === 'live')
+  const causeNames = new Map(getRelease().ontology.causes.map((c) => [c.id, c.name]))
+  const targetHypotheses = liveHypotheses.map((h) => ({
+    causeId: h.causeId,
+    label: causeNames.get(h.causeId) ?? h.causeId,
+  }))
 
   return (
     <main className="mx-auto max-w-content p-8">
@@ -66,7 +71,12 @@ export default async function Feedback({ params }: { params: Promise<{ runId: st
         <input type="hidden" name="probeId" value={probe.template.probeId} />
         <input type="hidden" name="exactQuestion" value={probe.exactQuestion} />
         <input type="hidden" name="targetHypotheses" value={liveHypotheses.map((h) => h.causeId).join(',')} />
-        <ProbeCard question={probe.exactQuestion} optionalPrompt={probe.optionalFilled} cueingGuard={probe.template.cueingGuard} />
+        <ProbeCard
+          question={probe.exactQuestion}
+          optionalPrompt={probe.optionalFilled}
+          cueingGuard={probe.template.cueingGuard}
+          targetHypotheses={targetHypotheses}
+        />
       </form>
     </main>
   )

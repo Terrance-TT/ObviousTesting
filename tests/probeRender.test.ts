@@ -43,6 +43,7 @@ function runWithActions(actions: string[]): RunDraft {
     })),
     feedback: null,
     scopeLimit: null,
+    observedErr: null,
     error: null,
   }
 }

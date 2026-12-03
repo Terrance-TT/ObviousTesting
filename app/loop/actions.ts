@@ -120,6 +120,14 @@ export async function probeRespondAction(formData: FormData): Promise<void> {
   if (!skipped && (typeof responseText !== 'string' || responseText.trim().length === 0)) {
     throw new ActionError('A probe response is required unless the probe is skipped')
   }
+  // Which explanation the response supports: the release's cause name labels
+  // key by cause id. Omitted or not among the targeted ids (ambiguous) is the
+  // same outcome — the turn stays unresolved (null), never a guess.
+  const supportsHypothesisRaw = formData.get('supportsHypothesis')
+  const supportsHypothesis =
+    typeof supportsHypothesisRaw === 'string' && targetHypotheses.includes(supportsHypothesisRaw)
+      ? supportsHypothesisRaw
+      : undefined
   await recordProbeTurn({
     runId,
     probeId,
@@ -128,6 +136,7 @@ export async function probeRespondAction(formData: FormData): Promise<void> {
     targetHypotheses,
     responseState: skipped ? 'skipped' : 'captured',
     exactResponse: skipped ? undefined : String(responseText),
+    supportsHypothesis,
     // The probe text itself was displayed — an exposure event, captured here.
     exposure: 'SEEN',
   })
