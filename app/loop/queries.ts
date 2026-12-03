@@ -3,11 +3,11 @@
  * every write is a server action in app/actions or app/loop/actions.
  */
 import { desc, eq, inArray } from 'drizzle-orm'
-import type { AnalysisRunRow, ItemRow, ProbeTurnRow } from '../db/schema'
+import type { AnalysisRunRow, ItemRow, ProbeTurnRow, UserRow } from '../db/schema'
 import { getDb } from '../db/client'
-import { analysisRuns, attempts, feedbackShown, items, outcomes, probeTurns, reflections } from '../db/schema'
+import { analysisRuns, attempts, feedbackShown, items, outcomes, probeTurns, reflections, users } from '../db/schema'
 import { parseOptions } from '../db/items'
-import type { EvidenceSpan, TraceStep, HypothesisDraft, FeedbackDraft } from '../analysis/types'
+import type { EvidenceSpan, TraceStep, HypothesisDraft, FeedbackDraft, ObservedErrDraft } from '../analysis/types'
 import type { AnalysisRunStatus } from '../db/enums'
 
 export interface RunDraftView {
@@ -17,6 +17,7 @@ export interface RunDraftView {
   evidenceSpans: EvidenceSpan[]
   steps: TraceStep[]
   hypotheses: HypothesisDraft[]
+  observedErr: ObservedErrDraft | null
   feedback: FeedbackDraft | null
   scopeLimit: string | null
   error: string | null
@@ -31,6 +32,8 @@ export function runDraftFromRow(row: AnalysisRunRow): RunDraftView {
     evidenceSpans: JSON.parse(row.evidenceSpans) as EvidenceSpan[],
     steps: JSON.parse(row.steps) as TraceStep[],
     hypotheses: JSON.parse(row.hypotheses) as HypothesisDraft[],
+    // Rows written before the column existed (or by an unclassifying adapter) read back as null.
+    observedErr: row.observedErr === null ? null : (JSON.parse(row.observedErr) as ObservedErrDraft),
     feedback: row.feedback === null ? null : (JSON.parse(row.feedback) as FeedbackDraft),
     scopeLimit: row.scopeLimit,
     error: row.error,
@@ -94,6 +97,38 @@ export function getOutcome(outcomeId: string) {
 /** All runs, newest first — the inspector's index. */
 export function listRuns(): AnalysisRunRow[] {
   return getDb().select().from(analysisRuns).orderBy(desc(analysisRuns.createdAt)).all()
+}
+
+/** One student's runs, newest first — the per-student pattern view's input.
+ * The join walks run → reflection → attempt, the same chain getChainForRun walks. */
+export function getRunsForUser(userId: string): AnalysisRunRow[] {
+  return getDb()
+    .select({ run: analysisRuns })
+    .from(analysisRuns)
+    .innerJoin(reflections, eq(reflections.id, analysisRuns.inputId))
+    .innerJoin(attempts, eq(attempts.id, reflections.attemptId))
+    .where(eq(attempts.userId, userId))
+    .orderBy(desc(analysisRuns.createdAt))
+    .all()
+    .map((row) => row.run)
+}
+
+/** Students who have at least one analysis run — the pattern view's picker. */
+export function listStudentsWithRuns(): UserRow[] {
+  const rows = getDb()
+    .selectDistinct({ userId: attempts.userId })
+    .from(attempts)
+    .innerJoin(reflections, eq(reflections.attemptId, attempts.id))
+    .innerJoin(analysisRuns, eq(analysisRuns.inputId, reflections.id))
+    .all()
+  if (rows.length === 0) {
+    return []
+  }
+  return getDb()
+    .select()
+    .from(users)
+    .all()
+    .filter((user) => rows.some((r) => r.userId === user.id))
 }
 
 /** The reflection → attempt → item chain behind a run. */
