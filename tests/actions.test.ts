@@ -121,6 +121,7 @@ describe('the full loop over the seed pair', () => {
     })
     const probe = db.select().from(probeTurns).where(eq(probeTurns.id, probeId)).get()
     expect(probe?.exactResponse).toBe('I mapped the wrong direction.')
+    expect(probe?.supportsHypothesis).toBe('CAUSE-UNSTABLE-DIRECTION-MODEL')
 
     // Fresh item from the same pair, then the outcome.
     const freshAttemptId = await startAttempt({ userId, itemId: 'B02' })
@@ -266,6 +267,7 @@ describe('deletion path', () => {
       ],
       feedback: { acknowledgement: 'You reasoned: I picked B because Patel accepts the benefit.', repair: 'Re-read which speaker accepts the benefit.', transfer: 'Watch for the same on the fresh item.' },
       scopeLimit: 'Could not verify why Patel accepts the benefit.',
+      observedErr: null,
       error: null,
     }
     const runId = await runAnalysis({ reflectionId, adapter: { analyze: async () => echoDraft } })
@@ -350,5 +352,72 @@ describe('deletion path', () => {
         .where(eq(analysisRuns.id, runId))
         .run(),
     ).not.toThrow()
+  })
+})
+
+describe('probe support attribution (OD-6 D2)', () => {
+  it('stores a captured support on the probe turn and never mutates the run', async () => {
+    const opened = createDb(freshStore())
+    sqlite = opened.sqlite
+    db = opened.db
+    restoreClock = pinClock(() => new Date(Date.UTC(2026, 11, 2, 12, 0, 0)))
+
+    const { reflectionId } = await seedLoop()
+    const runId = await runAnalysis({ reflectionId, adapter: new FixtureAnalysisAdapter() })
+    const runBefore = db.select().from(analysisRuns).where(eq(analysisRuns.id, runId)).get()
+    const probeId = await recordProbeTurn({
+      runId,
+      probeId: 'PRB-03',
+      templateUsed: 'primary',
+      exactQuestion: 'Which explanation fits?',
+      exactResponse: 'The second reading.',
+      responseState: 'captured',
+      targetHypotheses: ['CAUSE-UNSTABLE-DIRECTION-MODEL', 'CAUSE-TRANSIENT-EXECUTION-SLIP'],
+      supportsHypothesis: 'CAUSE-TRANSIENT-EXECUTION-SLIP',
+      exposure: 'SEEN',
+    })
+    const turn = db.select().from(probeTurns).where(eq(probeTurns.id, probeId)).get()
+    expect(turn?.supportsHypothesis).toBe('CAUSE-TRANSIENT-EXECUTION-SLIP')
+    // The turn is the only write: the immutable run is byte-identical.
+    const runAfter = db.select().from(analysisRuns).where(eq(analysisRuns.id, runId)).get()
+    expect(runAfter).toEqual(runBefore)
+  })
+
+  it('stores null (unresolved) when the support is omitted, and rejects one outside the targeted set', async () => {
+    const opened = createDb(freshStore())
+    sqlite = opened.sqlite
+    db = opened.db
+    restoreClock = pinClock(() => new Date(Date.UTC(2026, 11, 2, 12, 0, 0)))
+
+    const { reflectionId } = await seedLoop()
+    const runId = await runAnalysis({ reflectionId, adapter: new FixtureAnalysisAdapter() })
+    const omitted = await recordProbeTurn({
+      runId,
+      probeId: 'PRB-03',
+      templateUsed: 'primary',
+      exactQuestion: 'Which explanation fits?',
+      exactResponse: 'Not sure.',
+      responseState: 'captured',
+      targetHypotheses: ['CAUSE-UNSTABLE-DIRECTION-MODEL', 'CAUSE-TRANSIENT-EXECUTION-SLIP'],
+      exposure: 'SEEN',
+    })
+    const turn = db.select().from(probeTurns).where(eq(probeTurns.id, omitted)).get()
+    expect(turn?.supportsHypothesis).toBeNull()
+
+    // A support outside the targeted set would corrupt pattern evidence —
+    // the storage boundary refuses it rather than storing a guess.
+    await expect(
+      recordProbeTurn({
+        runId,
+        probeId: 'PRB-03',
+        templateUsed: 'primary',
+        exactQuestion: 'Which explanation fits?',
+        exactResponse: 'Both seemed plausible.',
+        responseState: 'captured',
+        targetHypotheses: ['CAUSE-UNSTABLE-DIRECTION-MODEL', 'CAUSE-TRANSIENT-EXECUTION-SLIP'],
+        supportsHypothesis: 'CAUSE-NOT-TARGETED',
+        exposure: 'SEEN',
+      }),
+    ).rejects.toThrow(/must be one of the targeted hypotheses/)
   })
 })

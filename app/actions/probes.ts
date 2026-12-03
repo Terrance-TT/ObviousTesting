@@ -52,6 +52,13 @@ export async function recordProbeTurn(input: RecordProbeTurnInput): Promise<stri
   if (responseState !== 'captured' && exactResponse !== undefined) {
     throw new ActionError(`exactResponse is only stored when responseState is 'captured'`)
   }
+  // A recorded support outside the targeted set would corrupt pattern
+  // evidence downstream (it would read as "eliminated" for a cause the turn
+  // never posed) — reject it; the UI action normalizes ambiguity to null
+  // before ever reaching here.
+  if (supportsHypothesis !== undefined && !input.targetHypotheses.includes(supportsHypothesis)) {
+    throw new ActionError('supportsHypothesis must be one of the targeted hypotheses')
+  }
 
   const id = randomUUID()
   const askedAt = nowIso()

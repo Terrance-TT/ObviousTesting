@@ -84,6 +84,8 @@ test.describe('the full validation loop (fixture adapter)', () => {
     await expect(page.getByTestId('probe-card')).toBeVisible()
     const probeQuestion = await page.getByTestId('probe-question').innerText()
     expect(probeQuestion).not.toMatch(/\[[a-z]/) // slots are filled, never raw
+    // D2: the form records which targeted hypothesis the response supports.
+    await page.getByTestId(/^probe-support-CAUSE/).first().check()
     await page.getByTestId('probe-response').fill('I thought both speakers agreed on the produce part.')
     await page.getByTestId('probe-response-submit').click()
 
@@ -108,6 +110,7 @@ test.describe('the full validation loop (fixture adapter)', () => {
     const probeTurn = page.getByTestId('probe-turn')
     await expect(probeTurn).toContainText('I thought both speakers agreed on the produce part.')
     await expect(probeTurn).toContainText(probeQuestion)
+    await expect(page.getByTestId('probe-turn-support')).toContainText('CAUSE-')
     // The inspector's stored text is exactly what the student was shown.
     await expect(page.getByTestId('inspector-feedback-text')).toHaveText(feedbackAsShown)
   })

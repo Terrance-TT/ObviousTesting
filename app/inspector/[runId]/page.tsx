@@ -128,6 +128,14 @@ export default async function RunDetail({ params }: { params: Promise<{ runId: s
               <p data-testid="probe-turn-response">
                 <span className="font-medium">A:</span> {turn.exactResponse ?? `(${turn.responseState})`}
               </p>
+              <p className="text-xs text-stone-500" data-testid="probe-turn-support">
+                Recorded support:{' '}
+                {turn.supportsHypothesis ? (
+                  <span className="font-mono">{turn.supportsHypothesis}</span>
+                ) : (
+                  'none — unresolved'
+                )}
+              </p>
             </li>
           ))}
         </ul>

@@ -73,6 +73,7 @@ CREATE TABLE IF NOT EXISTS analysis_runs (
   evidence_spans TEXT NOT NULL,
   steps TEXT NOT NULL,
   hypotheses TEXT NOT NULL,
+  observed_err TEXT,
   feedback TEXT,
   scope_limit TEXT,
   error TEXT,
@@ -121,7 +122,11 @@ CREATE TABLE IF NOT EXISTS outcomes (
 -- generated free text (steps, hypotheses, feedback, scope_limit), which can
 -- echo the student's phrasing. The trigger aborts every update EXCEPT one that
 -- leaves every other column untouched; a redaction bundled with any other
--- change aborts too.
+-- change aborts too. observed_err is carve-out-adjacent: it stores only
+-- taxonomy ids and span references (no prose), so the deletion path leaves it
+-- alone today — but it is deliberately NOT pinned here, so if a future
+-- adapter ever carries student prose in it, deletion can redact it without a
+-- new trigger semantic.
 -- The no-update trigger's definition changes with the redaction scope, and
 -- SQLite has no ALTER TRIGGER: recreate it on every boot so databases that
 -- already carry an older definition (e.g. the deployed volume) pick up the
@@ -141,7 +146,7 @@ WHEN NOT (
    AND NEW.created_at IS OLD.created_at
 )
 BEGIN
-  SELECT RAISE(ABORT, 'analysis_runs is immutable; the only permitted changes are the deletion path redacting evidence_spans and the adapter-generated free text (steps, hypotheses, feedback, scope_limit) — anything else inserts a superseding run with supersedes_run_id instead');
+  SELECT RAISE(ABORT, 'analysis_runs is immutable; the only permitted changes are the deletion path redacting evidence_spans and the adapter-generated free text (steps, hypotheses, feedback, scope_limit, and observed_err if it ever carries prose) — anything else inserts a superseding run with supersedes_run_id instead');
 END;
 
 CREATE TRIGGER IF NOT EXISTS analysis_runs_no_delete
@@ -151,8 +156,29 @@ BEGIN
 END;
 `
 
+/**
+ * Columns added after a table's first release. The deployed Railway volume was
+ * created by an older SCHEMA_SQL whose CREATE TABLE (applied with IF NOT
+ * EXISTS) will never grow the new columns — so on every boot each missing
+ * column is added with an idempotent ALTER. New databases get the column from
+ * the CREATE TABLE above and skip the ALTER.
+ */
+const MIGRATED_COLUMNS: Array<{ table: string; name: string; ddl: string }> = [
+  { table: 'analysis_runs', name: 'observed_err', ddl: 'TEXT' },
+]
+
+function applyMigratedColumns(sqlite: Database.Database): void {
+  for (const { table, name, ddl } of MIGRATED_COLUMNS) {
+    const columns = (sqlite.pragma(`table_info(${table})`) as Array<{ name: string }>).map((c) => c.name)
+    if (!columns.includes(name)) {
+      sqlite.exec(`ALTER TABLE ${table} ADD COLUMN ${name} ${ddl}`)
+    }
+  }
+}
+
 /** Applies the DDL to a connection. Safe to call more than once. */
 export function initializeSchema(sqlite: Database.Database): void {
   sqlite.pragma('foreign_keys = ON')
   sqlite.exec(SCHEMA_SQL)
+  applyMigratedColumns(sqlite)
 }

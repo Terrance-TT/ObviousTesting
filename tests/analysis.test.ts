@@ -26,6 +26,7 @@ function run(hypotheses: HypothesisDraft[]): RunDraft {
     hypotheses,
     feedback: null,
     scopeLimit: null,
+    observedErr: null,
     error: null,
   }
 }
@@ -90,14 +91,14 @@ describe('fixture adapter — deterministic pre-computed runs', () => {
     releaseVersion: '1.0.0',
   }
 
-  function input(selected: string, isCorrect: boolean) {
+  function input(selected: string, isCorrect: boolean, withRelease: TaxonomyRelease = release) {
     return {
       reflectionText: 'I picked B because the second speaker accepts the benefit.',
       item,
       selected,
       isCorrect,
-      release,
-      probeTemplates: release.probeTemplates,
+      release: withRelease,
+      probeTemplates: withRelease.probeTemplates,
     }
   }
 
@@ -128,6 +129,25 @@ describe('fixture adapter — deterministic pre-computed runs', () => {
     for (const h of draft.hypotheses) {
       expect(causeIds.has(h.causeId)).toBe(true)
     }
+  })
+
+  it('emits a deterministic observed ERR per wrong pick, from the release ontology (OD-6 D1)', async () => {
+    const errIds = new Set(release.ontology.errs.map((e) => e.id))
+    for (const letter of ['B', 'C', 'D']) {
+      const draft = await new FixtureAnalysisAdapter().analyze(input(letter, false))
+      expect(draft.observedErr).not.toBeNull()
+      expect(errIds.has(draft.observedErr!.errId)).toBe(true)
+      // Deterministic: the same pick classifies the same way every time.
+      const again = await new FixtureAnalysisAdapter().analyze(input(letter, false))
+      expect(again.observedErr).toEqual(draft.observedErr)
+    }
+  })
+
+  it('emits null for a correct pick and for a release with no ERRs', async () => {
+    expect((await new FixtureAnalysisAdapter().analyze(input('A', true))).observedErr).toBeNull()
+    const noErrsRelease = { ...release, ontology: { ...release.ontology, errs: [] } } as TaxonomyRelease
+    const draft = await new FixtureAnalysisAdapter().analyze(input('B', false, noErrsRelease))
+    expect(draft.observedErr).toBeNull()
   })
 })
 

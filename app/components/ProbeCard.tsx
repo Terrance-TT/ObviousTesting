@@ -1,17 +1,24 @@
 /**
  * A templated probe turn: the primary question (slot-filled from a release
- * template), the optional variant shown as an invitation, a visible Skip, and
- * no extra follow-ups. The response text is stored verbatim; skipping is
- * recorded as its own state, never as an empty answer.
+ * template), the optional variant shown as an invitation, an explicit capture
+ * of which targeted explanation the response supports (the pattern layer's
+ * probe evidence — leaving it unselected stays a valid answer and resolves to
+ * "unresolved"), a visible Skip, and no extra follow-ups. The response text is
+ * stored verbatim; skipping is recorded as its own state, never as an empty
+ * answer.
  */
 export function ProbeCard({
   question,
   optionalPrompt,
   cueingGuard,
+  targetHypotheses = [],
 }: {
   question: string
   optionalPrompt: string | null
   cueingGuard: string | null
+  /** The competing explanations this probe was designed to discriminate.
+   * Labels are the release's student-facing CAUSE names, keyed by cause id. */
+  targetHypotheses?: Array<{ causeId: string; label: string }>
 }) {
   return (
     <article className="rounded-lg border border-stone-200 bg-white p-6" data-testid="probe-card">
@@ -23,6 +30,35 @@ export function ProbeCard({
         <p className="mt-3 text-sm text-stone-600" data-testid="probe-optional">
           <span className="font-medium">If you like, also tell us:</span> {optionalPrompt}
         </p>
+      )}
+      {targetHypotheses.length >= 2 && (
+        <fieldset className="mt-4 rounded-md border border-stone-200 p-3" data-testid="probe-support-fieldset">
+          <legend className="px-1 text-sm font-medium">Which of these does your answer support?</legend>
+          <div className="mt-1 space-y-1">
+            {targetHypotheses.map(({ causeId, label }) => (
+              <label key={causeId} className="flex items-start gap-2 text-sm">
+                <input
+                  type="radio"
+                  name="supportsHypothesis"
+                  value={causeId}
+                  data-testid={`probe-support-${causeId}`}
+                  className="mt-1"
+                />
+                <span>{label}</span>
+              </label>
+            ))}
+            <label className="flex items-start gap-2 text-sm">
+              <input
+                type="radio"
+                name="supportsHypothesis"
+                value=""
+                data-testid="probe-support-unsure"
+                className="mt-1"
+              />
+              <span className="text-stone-600">Not sure / neither</span>
+            </label>
+          </div>
+        </fieldset>
       )}
       <textarea
         name="response"
