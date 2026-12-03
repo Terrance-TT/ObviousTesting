@@ -73,12 +73,17 @@ export const analysisRuns = sqliteTable('analysis_runs', {
   /** JSON — evidence spans quoted verbatim from the student's reflection at
    * analysis time; the deletion path redacts the quotes afterwards. */
   evidenceSpans: text('evidence_spans').notNull(),
-  /** JSON — the adapter's reasoning steps with evidence span refs. */
+  /** JSON — the adapter's reasoning steps with evidence span refs; the
+   * deletion path redacts each step's generated description afterwards. */
   steps: text('steps').notNull(),
-  /** JSON — hypotheses with live/eliminated status and decision-if-supported. */
+  /** JSON — hypotheses with live/eliminated status and decision-if-supported;
+   * the deletion path redacts the generated next action afterwards. */
   hypotheses: text('hypotheses').notNull(),
-  /** JSON — the adapter's feedback draft; null on a failed run. */
+  /** JSON — the adapter's feedback draft; null on a failed run; the deletion
+   * path redacts the generated prose afterwards. */
   feedback: text('feedback'),
+  /** The adapter's statement of what this analysis could not determine; the
+   * deletion path redacts it afterwards. */
   scopeLimit: text('scope_limit'),
   error: text('error'),
   supersedesRunId: text('supersedes_run_id'),
@@ -107,7 +112,8 @@ export const probeTurns = sqliteTable('probe_turns', {
 export const feedbackShown = sqliteTable('feedback_shown', {
   id: text('id').primaryKey(),
   runId: text('run_id').notNull(),
-  /** Exactly the text the student saw — a record, not a rendering decision. */
+  /** Exactly the text the student saw — a record, not a rendering decision.
+   * The deletion path replaces it with the redaction marker afterwards. */
   text: text('text').notNull(),
   deliveredAt: text('delivered_at').notNull(),
   provisional: integer('provisional').notNull(),

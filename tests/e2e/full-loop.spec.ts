@@ -172,6 +172,10 @@ test.describe('the full validation loop (fixture adapter)', () => {
     await expect(page.getByTestId('inspector-reflection')).not.toContainText('Jane Q. Public')
     await expect(page.getByTestId('inspector-evidence')).toContainText('quote removed by account deletion')
     await expect(page.getByTestId('inspector-evidence')).not.toContainText('Jane Q. Public')
+    // The adapter's generated prose — steps, hypotheses, scope limit — is
+    // redacted in full fields too; nothing echoes the deleted reflection.
+    await expect(page.getByTestId('inspector-steps')).toContainText('analysis text removed by account deletion')
+    await expect(page.getByTestId('inspector-hypotheses')).toContainText('analysis text removed by account deletion')
     await expect(page.getByTestId('inspector-versions')).toBeVisible()
   })
 })

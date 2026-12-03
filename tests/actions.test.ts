@@ -14,7 +14,8 @@ import { pinClock } from '../app/db/clock'
 import { getRelease, loadItemsIntoStore } from '../app/db/items'
 import { analysisRuns, attempts, feedbackShown, outcomes, probeTurns, reflections, users } from '../app/db/schema'
 import { decryptAfterDeletion } from '../app/db/crypto'
-import { EVIDENCE_QUOTE_REDACTED } from '../app/analysis/redactEvidenceSpans'
+import { EVIDENCE_QUOTE_REDACTED, RUN_FREE_TEXT_REDACTED } from '../app/analysis/redactEvidenceSpans'
+import type { RunDraft } from '../app/analysis/types'
 import type { OrbitDatabase } from '../app/db/client'
 import { freshStore } from './helpers'
 import type { Database } from 'better-sqlite3'
@@ -242,7 +243,82 @@ describe('deletion path', () => {
     expect(db.select().from(attempts).all().length).toBe(2)
   })
 
-  it('refuses run changes outside the evidence-span redaction channel', async () => {
+  it('purges echoed student phrasing from the adapter-generated free text of stored runs', async () => {
+    process.env.ORBIT_DELETION_KEY = 'test-deletion-key'
+    const opened = createDb(freshStore())
+    sqlite = opened.sqlite
+    db = opened.db
+    restoreClock = pinClock(() => new Date(Date.UTC(2026, 11, 2, 12, 0, 0)))
+
+    const { userId, reflectionId } = await seedLoop()
+    // A Kimi-like draft whose generated prose echoes the reflection verbatim.
+    // The stub is deliberate: redaction is storage-side, so the guarantee must
+    // hold for any adapter — fixture or live — that echoes student phrasing.
+    const echoDraft: RunDraft = {
+      status: 'complete',
+      modelId: 'kimi-k2.6-test-echo',
+      promptVersion: 'kimi-analysis-1.0.0',
+      evidenceSpans: [{ id: 'span-1', quote: 'I picked B because Patel accepts the benefit.', basis: 'verbatim from the reflection' }],
+      steps: [{ stepId: 'step-1', description: 'The student wrote: I picked B because Patel accepts the benefit.', evidenceSpanIds: ['span-1'] }],
+      hypotheses: [
+        { causeId: 'CAUSE-UNSTABLE-DIRECTION-MODEL', status: 'live', evidenceSpanIds: ['span-1'], decisionIfSupported: 'Probe why the student thinks Patel accepts the benefit.' },
+        { causeId: 'CAUSE-TRANSIENT-EXECUTION-SLIP', status: 'live', evidenceSpanIds: ['span-1'], decisionIfSupported: 'Run the relation probe first.' },
+      ],
+      feedback: { acknowledgement: 'You reasoned: I picked B because Patel accepts the benefit.', repair: 'Re-read which speaker accepts the benefit.', transfer: 'Watch for the same on the fresh item.' },
+      scopeLimit: 'Could not verify why Patel accepts the benefit.',
+      error: null,
+    }
+    const runId = await runAnalysis({ reflectionId, adapter: { analyze: async () => echoDraft } })
+    await recordFeedbackShown({ runId })
+
+    await deleteAccount({ userId })
+
+    // Full-field redaction: the generated prose IS the marker afterwards, not
+    // a scrubbed version of itself — verbatim or near-verbatim phrasing is
+    // unretrievable.
+    const runRow = db.select().from(analysisRuns).get()
+    const steps = JSON.parse(runRow?.steps ?? '[]') as Array<{ stepId: string; description: string; evidenceSpanIds: string[] }>
+    for (const step of steps) {
+      expect(step.description).toBe(RUN_FREE_TEXT_REDACTED)
+      // Step ids and span refs survive, so the trace still resolves.
+      expect(step.stepId).toBe('step-1')
+      expect(step.evidenceSpanIds).toEqual(['span-1'])
+    }
+    const hypotheses = JSON.parse(runRow?.hypotheses ?? '[]') as Array<{ causeId: string; status: string; decisionIfSupported: string }>
+    expect(hypotheses.length).toBe(2)
+    for (const h of hypotheses) {
+      expect(h.decisionIfSupported).toBe(RUN_FREE_TEXT_REDACTED)
+      expect(h.status).toBe('live')
+      expect(['CAUSE-UNSTABLE-DIRECTION-MODEL', 'CAUSE-TRANSIENT-EXECUTION-SLIP']).toContain(h.causeId)
+    }
+    const feedback = JSON.parse(runRow?.feedback ?? 'null') as { acknowledgement: string; repair: string; transfer: string }
+    expect(feedback.acknowledgement).toBe(RUN_FREE_TEXT_REDACTED)
+    expect(feedback.repair).toBe(RUN_FREE_TEXT_REDACTED)
+    expect(feedback.transfer).toBe(RUN_FREE_TEXT_REDACTED)
+    expect(runRow?.scopeLimit).toBe(RUN_FREE_TEXT_REDACTED)
+    const shown = db.select().from(feedbackShown).get()
+    expect(shown?.text).toBe(RUN_FREE_TEXT_REDACTED)
+
+    // Structure survives: ids, versions, statuses, and the span's id and basis.
+    expect(runRow?.modelId).toBe('kimi-k2.6-test-echo')
+    expect(runRow?.promptVersion).toBe('kimi-analysis-1.0.0')
+    expect(runRow?.status).toBe('complete')
+    const spans = JSON.parse(runRow?.evidenceSpans ?? '[]') as Array<{ id: string; quote: string; basis: string }>
+    expect(spans[0]?.id).toBe('span-1')
+    expect(spans[0]?.basis).toBe('verbatim from the reflection')
+
+    // No verbatim or near-verbatim reflection text is retrievable from any
+    // stored run or shown-feedback record (case-insensitive n-gram check).
+    const dump = JSON.stringify(db.select().from(analysisRuns).all()) + JSON.stringify(db.select().from(feedbackShown).all())
+    expect(dump.toLowerCase()).not.toContain('patel')
+    expect(dump.toLowerCase()).not.toContain('accepts the benefit')
+
+    // Anonymized analyses remain queryable.
+    expect(db.select().from(analysisRuns).all().length).toBe(1)
+    expect(db.select().from(feedbackShown).all().length).toBe(1)
+  })
+
+  it('refuses run changes outside the free-text redaction channel', async () => {
     process.env.ORBIT_DELETION_KEY = 'test-deletion-key'
     const opened = createDb(freshStore())
     sqlite = opened.sqlite
@@ -257,13 +333,22 @@ describe('deletion path', () => {
       /immutable/,
     )
     // And a redaction bundled with any other change is refused too — the
-    // carve-out covers the evidence_spans column alone.
+    // carve-out covers the student-carried free-text columns alone.
     expect(() =>
       db
         .update(analysisRuns)
-        .set({ evidenceSpans: '[]', modelId: 'tampered' })
+        .set({ steps: '[]', modelId: 'tampered' })
         .where(eq(analysisRuns.id, runId))
         .run(),
     ).toThrow(/immutable/)
+    // The channel itself is open: a free-text-only change on a stored run goes
+    // through — that is exactly the deletion path's redaction.
+    expect(() =>
+      db
+        .update(analysisRuns)
+        .set({ steps: RUN_FREE_TEXT_REDACTED })
+        .where(eq(analysisRuns.id, runId))
+        .run(),
+    ).not.toThrow()
   })
 })
