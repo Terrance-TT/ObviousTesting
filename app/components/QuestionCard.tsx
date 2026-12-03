@@ -57,7 +57,9 @@ export function QuestionCard({ stem, stimulus, options, answerFieldName, namePre
       </div>
       <footer className="mt-5 border-t border-stone-100 pt-3 text-xs text-stone-500" data-testid="question-provenance">
         <span className="font-medium">Provenance:</span> item v{provenance.itemVersion} · rights: {provenance.rightsStatus} ·{' '}
-        <ProvisionalBadge label="Original, unvalidated item" />{' '}
+        <ProvisionalBadge
+          label={provenance.rightsStatus === 'user-provided' ? 'User-provided test-bank item' : 'Original, unvalidated item'}
+        />{' '}
         <span className="mt-1 block italic">{provenance.rightsStatusVerbatim}</span>
       </footer>
     </article>

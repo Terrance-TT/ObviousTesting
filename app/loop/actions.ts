@@ -203,5 +203,6 @@ function getPairPartnerOf(itemId: string) {
     .from(items)
     .where(eq(items.pairId, item.pairId))
     .all()
+    .filter(canDisplay)
     .find((candidate) => candidate.itemId !== itemId)
 }
