@@ -7,8 +7,11 @@
  * exercises both branches of the probe gate — a correct pick leaves one live
  * hypothesis (no probe), a wrong pick leaves two live hypotheses with
  * different next actions (probe shows).
+ *
+ * The observed ERR comes from this adapter's own deterministic option→ERR
+ * mapping (the release carries no option→ERR mapping of its own — OD-6 D1).
  */
-import type { AnalysisAdapter, AnalyzeInput, RunDraft } from './types'
+import type { AnalysisAdapter, AnalyzeInput, RunDraft, ObservedErrDraft } from './types'
 
 const MODEL_ID = 'fixture-deterministic-v1'
 const PROMPT_VERSION = 'fixture-1.0.0'
@@ -30,6 +33,7 @@ export class FixtureAnalysisAdapter implements AnalysisAdapter {
         acknowledgedReasoning: 'Your reasoning matched the item’s key distinction before the correction.',
         repair: 'Nothing to repair here — your reading of the two positions was sound.',
         transfer: 'On the fresh item, watch for the same voice-versus-stance distinction.',
+        observedErr: null,
       })
     }
 
@@ -46,6 +50,7 @@ export class FixtureAnalysisAdapter implements AnalysisAdapter {
         'Part of your reasoning was valid: you tracked who claimed what, even though the choice came out wrong.',
       repair: 'Re-read the stimulus and mark which speaker’s claim the wrong option actually describes.',
       transfer: 'On the fresh item, separate what each speaker accepts from what they attribute it to.',
+      observedErr: fixtureObservedErr(input),
     })
   }
 }
@@ -58,6 +63,31 @@ interface DraftOptions {
   acknowledgedReasoning: string
   repair: string
   transfer: string
+  observedErr: ObservedErrDraft | null
+}
+
+/** The fixture's own option→ERR mapping: one deterministic mismatch type per wrong pick. */
+const OPTION_TO_ERR: Record<string, string> = {
+  B: 'ERR-TONE-MISMATCH',
+  C: 'ERR-SPAN-LEAK',
+  D: 'ERR-TARGET-SHIFT',
+  E: 'ERR-DIRECTION-REVERSAL',
+}
+
+/**
+ * Deterministic ERR observation for a wrong pick. The mapped id is validated
+ * against the release's ERR codebook — the release is the version authority,
+ * so a mapped id the release does not carry falls back to the codebook's
+ * first entry rather than emitting an id the release never had.
+ */
+function fixtureObservedErr(input: AnalyzeInput): ObservedErrDraft | null {
+  const errs = input.release.ontology.errs
+  if (errs.length === 0) {
+    return null
+  }
+  const mapped: string = input.selected in OPTION_TO_ERR ? OPTION_TO_ERR[input.selected]! : errs[0]!.id
+  const errId = errs.some((e) => e.id === mapped) ? mapped : errs[0]!.id
+  return { errId, evidenceSpanIds: ['span-1'] }
 }
 
 function causeId(causeIds: string[], index: number, fallback: string): string {
@@ -96,6 +126,7 @@ function completeDraft(input: AnalyzeInput, options: DraftOptions): RunDraft {
             ? (options.secondLiveNextAction ?? options.liveNextAction)
             : 'No action — hypothesis not supported by the evidence.',
     })),
+    observedErr: options.observedErr,
     feedback: {
       acknowledgement: options.acknowledgedReasoning,
       repair: options.repair,

@@ -79,6 +79,9 @@ export const analysisRuns = sqliteTable('analysis_runs', {
   /** JSON — hypotheses with live/eliminated status and decision-if-supported;
    * the deletion path redacts the generated next action afterwards. */
   hypotheses: text('hypotheses').notNull(),
+  /** JSON ObservedErrDraft | null — the adapter's mismatch classification against
+   * the release ERR codebook. Ids and span references only, no student prose. */
+  observedErr: text('observed_err'),
   /** JSON — the adapter's feedback draft; null on a failed run; the deletion
    * path redacts the generated prose afterwards. */
   feedback: text('feedback'),

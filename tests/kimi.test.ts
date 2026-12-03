@@ -160,6 +160,48 @@ describe('KimiAnalysisAdapter — mocked HTTP contract', () => {
     expect(draft.error).toContain('off-enum')
   })
 
+  it('carries a valid observed ERR classification through to the draft (OD-6 D1)', async () => {
+    const errId = release.ontology.errs[0]!.id
+    const content = validModelContent().replace(
+      '"scopeLimit":',
+      `"observedErr": { "errId": "${errId}", "evidenceSpanIds": ["span-1"] }, "scopeLimit":`,
+    )
+    const { fetchImpl } = mockFetch(content)
+    const adapter = new KimiAnalysisAdapter({ apiKey: 'k', fetchImpl })
+    const draft = await adapter.analyze(input())
+    expect(draft.status).toBe('complete')
+    expect(draft.observedErr).toEqual({ errId, evidenceSpanIds: ['span-1'] })
+  })
+
+  it('rejects an invented err id not in the release ontology', async () => {
+    const content = validModelContent().replace(
+      '"scopeLimit":',
+      '"observedErr": { "errId": "ERR-MADE-UP" }, "scopeLimit":',
+    )
+    const { fetchImpl } = mockFetch(content)
+    const adapter = new KimiAnalysisAdapter({ apiKey: 'k', fetchImpl })
+    const draft = await adapter.analyze(input())
+    expect(draft.status).toBe('failed')
+    expect(draft.error).toContain('not in the release ontology')
+  })
+
+  it('treats a null or absent observedErr as the legitimate unclassifiable outcome', async () => {
+    const { fetchImpl } = mockFetch(validModelContent()) // no observedErr field at all
+    const adapter = new KimiAnalysisAdapter({ apiKey: 'k', fetchImpl })
+    const draft = await adapter.analyze(input())
+    expect(draft.status).toBe('complete')
+    expect(draft.observedErr).toBeNull()
+  })
+
+  it('the system prompt defines observedErr and the user prompt carries the ERR codebook', () => {
+    expect(systemPrompt()).toContain('"observedErr"')
+    const prompt = userPrompt(input())
+    expect(prompt).toContain('ERR CODEBOOK')
+    for (const err of release.ontology.errs) {
+      expect(prompt).toContain(err.id)
+    }
+  })
+
   it('converts an HTTP error into a failed draft carrying the model id and prompt version', async () => {
     const { fetchImpl } = mockFetch({ error: 'rate limit' }, 429)
     const adapter = new KimiAnalysisAdapter({ apiKey: 'k', fetchImpl })

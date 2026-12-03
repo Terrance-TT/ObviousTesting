@@ -14,11 +14,11 @@
  * This adapter never throws: a validation or HTTP failure is returned as a
  * failed RunDraft, which the persistence layer records immutably.
  */
-import type { AnalysisAdapter, AnalyzeInput, RunDraft, EvidenceSpan, TraceStep, HypothesisDraft, FeedbackDraft } from './types'
+import type { AnalysisAdapter, AnalyzeInput, RunDraft, EvidenceSpan, TraceStep, HypothesisDraft, FeedbackDraft, ObservedErrDraft } from './types'
 import type { HypothesisStatus } from '../db/enums'
 
 /** Bumping this is a human act: it changes what like-for-like reruns compare against. */
-export const KIMI_PROMPT_VERSION = 'kimi-analysis-1.0.0'
+export const KIMI_PROMPT_VERSION = 'kimi-analysis-1.1.0'
 /** Documented chat-completions model; overridable via KIMI_MODEL_ID. */
 export const KIMI_DEFAULT_MODEL_ID = 'kimi-k2.6'
 const KIMI_DEFAULT_BASE_URL = 'https://api.moonshot.ai/v1'
@@ -105,6 +105,7 @@ export function systemPrompt(): string {
     '  "evidenceSpans": [{ "id": string, "quote": string, "basis": string }],',
     '  "steps": [{ "stepId": string, "description": string, "evidenceSpanIds": string[] }],',
     '  "hypotheses": [{ "causeId": string, "status": "live" | "eliminated", "evidenceSpanIds": string[], "decisionIfSupported": string }],',
+    '  "observedErr": { "errId": string, "evidenceSpanIds": string[] } | null,',
     '  "feedback": { "acknowledgement": string, "repair": string, "transfer": string },',
     '  "scopeLimit": string | null',
     '}',
@@ -112,6 +113,10 @@ export function systemPrompt(): string {
     'Rules:',
     '- Every "quote" must be a verbatim substring of the student’s reflection.',
     '- Every "causeId" must be one of the CAUSE ids provided in the taxonomy list. Never invent ids.',
+    '- "observedErr": classify the mismatch between the option the student selected and the correct key',
+    '  against the ERR codebook provided in the taxonomy list — the TYPE of error the chosen option embodies.',
+    '  Every "errId" must be one of the ERR ids provided. Never invent ids. Use null when the answer was',
+    '  correct or when the mismatch is not classifiable against the ERR codebook.',
     '- You MAY hold up to TWO competing hypotheses open (status "live") when the evidence genuinely',
     '  supports both — do not force a single explanation. Eliminate the rest.',
     '- Each live hypothesis MUST carry a "decisionIfSupported": the concrete next tutoring action you',
@@ -128,6 +133,9 @@ export function userPrompt(input: AnalyzeInput): string {
   const causes = input.release.ontology.causes
     .map((c) => `- ${c.id}: ${c.name} — ${c.definition}`)
     .join('\n')
+  const errs = input.release.ontology.errs
+    .map((e) => `- ${e.id}: ${e.name} — ${e.definition}`)
+    .join('\n')
   return [
     `ITEM (id ${input.item.itemId}, pair ${input.item.pairId}, boundary tested: ${input.item.boundaryTested}):`,
     input.item.stem,
@@ -139,6 +147,9 @@ export function userPrompt(input: AnalyzeInput): string {
     '',
     'CAUSE CODEBOOK (the only allowed hypothesis ids):',
     causes,
+    '',
+    'ERR CODEBOOK (the only allowed observed-error ids):',
+    errs,
   ].join('\n')
 }
 
@@ -193,6 +204,28 @@ export function parseModelDraft(content: string, input: AnalyzeInput, modelId: s
     }
   }) as HypothesisDraft[]
 
+  // The observed ERR is validated like a causeId: an invented id is a rejected
+  // draft (recorded as a failed run), never silently repaired — the mismatch
+  // classification is research data, and a guess would corrupt it. A null or
+  // absent field is the legitimate "correct or unclassifiable" outcome.
+  let observedErr: ObservedErrDraft | null = null
+  const rawObservedErr = parsed.observedErr
+  if (rawObservedErr !== null && rawObservedErr !== undefined) {
+    const observed = rawObservedErr as Record<string, unknown>
+    const allowedErrs = new Set(input.release.ontology.errs.map((e) => e.id))
+    const errId = expectString(observed.errId, 'observedErr.errId')
+    if (!allowedErrs.has(errId)) {
+      throw new Error(`Model invented err id "${errId}" — not in the release ontology`)
+    }
+    const observedSpanIds = observed.evidenceSpanIds === undefined ? [] : expectArray(observed.evidenceSpanIds, 'observedErr.evidenceSpanIds').map(String)
+    for (const spanId of observedSpanIds) {
+      if (!spanIds.has(spanId)) {
+        throw new Error(`Observed ERR "${errId}" references unknown evidence span "${spanId}"`)
+      }
+    }
+    observedErr = { errId, evidenceSpanIds: observedSpanIds }
+  }
+
   const feedbackRaw = parsed.feedback as Record<string, unknown> | null | undefined
   const feedback: FeedbackDraft | null = feedbackRaw
     ? {
@@ -217,6 +250,7 @@ export function parseModelDraft(content: string, input: AnalyzeInput, modelId: s
     evidenceSpans,
     steps,
     hypotheses,
+    observedErr,
     feedback,
     scopeLimit: typeof parsed.scopeLimit === 'string' ? parsed.scopeLimit : null,
     error: null,
@@ -231,6 +265,7 @@ function failedDraft(modelId: string, error: string): RunDraft {
     evidenceSpans: [],
     steps: [],
     hypotheses: [],
+    observedErr: null,
     feedback: null,
     scopeLimit: null,
     error,

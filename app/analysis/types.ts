@@ -38,10 +38,23 @@ export interface RunDraft {
   evidenceSpans: EvidenceSpan[]
   steps: TraceStep[]
   hypotheses: HypothesisDraft[]
+  /**
+   * The mismatch type the adapter observed in the chosen-vs-key comparison,
+   * classified against the release's ERR codebook — null for a correct answer
+   * or a mismatch the adapter could not classify.
+   */
+  observedErr: ObservedErrDraft | null
   /** Feedback composed for the student; null on a failed run. */
   feedback: FeedbackDraft | null
   scopeLimit: string | null
   error: string | null
+}
+
+export interface ObservedErrDraft {
+  /** An ERR codebook id from the release ontology. */
+  errId: string
+  /** Spans grounding the observation, when the adapter cited any. */
+  evidenceSpanIds?: string[]
 }
 
 /** Feedback content per TRACE_Feedback's shape: valid-reasoning acknowledgement first. */
