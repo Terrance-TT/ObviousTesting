@@ -16,7 +16,7 @@ export const PROBE_MODES = [
 ] as const
 export type ProbeMode = (typeof PROBE_MODES)[number]
 
-export const RIGHTS_STATUSES = ['research-original', 'restricted', 'unknown'] as const
+export const RIGHTS_STATUSES = ['research-original', 'user-provided', 'restricted', 'unknown'] as const
 export type RightsStatus = (typeof RIGHTS_STATUSES)[number]
 
 export const CODEBOOK_STATUSES = ['provisional', 'active', 'retired'] as const

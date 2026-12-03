@@ -18,7 +18,7 @@ interface ReleaseItem {
   pairId: string
   key: string
 }
-const release = JSON.parse(readFileSync('releases/taxonomy-v1.0.0.json', 'utf8')) as {
+const release = JSON.parse(readFileSync('releases/taxonomy-v1.1.0.json', 'utf8')) as {
   boundaryItems: ReleaseItem[]
 }
 const pairItems = release.boundaryItems.filter((i) => i.pairId === PAIR)
@@ -103,7 +103,7 @@ test.describe('the full validation loop (fixture adapter)', () => {
     await page.goto(`/inspector/${runId}`)
     await expect(page.getByTestId('inspector-model')).toContainText('fixture-deterministic-v1')
     await expect(page.getByTestId('inspector-prompt')).toContainText('fixture-1.0.0')
-    await expect(page.getByTestId('inspector-release')).toContainText('1.0.0')
+    await expect(page.getByTestId('inspector-release')).toContainText('1.1.0')
     await expect(page.getByTestId('inspector-evidence')).toBeVisible()
     const probeTurn = page.getByTestId('probe-turn')
     await expect(probeTurn).toContainText('I thought both speakers agreed on the produce part.')

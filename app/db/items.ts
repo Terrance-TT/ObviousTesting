@@ -10,7 +10,7 @@ import type { BoundaryItem, TaxonomyRelease } from '../../src/export/types'
 import { getDb } from './client'
 import { items, type ItemRow } from './schema'
 
-const DEFAULT_RELEASE_PATH = 'releases/taxonomy-v1.0.0.json'
+const DEFAULT_RELEASE_PATH = 'releases/taxonomy-v1.1.0.json'
 
 let cachedRelease: TaxonomyRelease | null = null
 
@@ -30,7 +30,7 @@ export function resetReleaseCache(): void {
 
 /** True when the item's rights status permits display to a student. */
 export function canDisplay(item: ItemRow): boolean {
-  return item.rightsStatus === 'research-original'
+  return item.rightsStatus === 'research-original' || item.rightsStatus === 'user-provided'
 }
 
 /** Options as the release carried them. */

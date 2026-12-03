@@ -310,6 +310,9 @@ describe('mapRightsStatus', () => {
   it('maps the research-original wording', () => {
     expect(mapRightsStatus('Original item authored for research; not authorized for commercial reuse without separate review.')).toBe('research-original')
   })
+  it('maps the user-provided wording', () => {
+    expect(mapRightsStatus('Verbatim question captured from the Dragon Prep practice assessment of 2026-11-11 (sat.dragonprep.com); displayed as user-provided test-bank content.')).toBe('user-provided')
+  })
   it('maps unknown wording to unknown', () => {
     expect(mapRightsStatus('Some other sentence')).toBe('unknown')
   })

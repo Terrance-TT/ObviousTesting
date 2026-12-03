@@ -166,11 +166,12 @@ function extractProbeTemplates(sheet: SheetData | undefined): ProbeTemplate[] {
 
 /**
  * Maps the workbook's verbatim rights_status sentence onto the closed enum.
- * Only the research-original wording is known today; anything else maps to
- * 'unknown' and the verbatim text is preserved alongside.
+ * The research-original and user-provided wordings are known; anything else
+ * maps to 'unknown' and the verbatim text is preserved alongside.
  */
 export function mapRightsStatus(verbatim: string): RightsStatus {
   if (verbatim.startsWith('Original item authored for research')) return 'research-original'
+  if (verbatim.startsWith('Verbatim question captured from the Dragon Prep practice assessment')) return 'user-provided'
   return 'unknown'
 }
 

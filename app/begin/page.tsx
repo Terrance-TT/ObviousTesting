@@ -8,7 +8,7 @@ import { eq } from 'drizzle-orm'
 import { startPairAction } from '../loop/actions'
 import { getSessionUserId } from '../loop/session'
 import { getDb } from '../db/client'
-import { getRelease } from '../db/items'
+import { canDisplay, getRelease } from '../db/items'
 import { items } from '../db/schema'
 import { getUserAttemptedItemIds } from '../loop/queries'
 
@@ -33,7 +33,7 @@ export default async function Begin() {
       .from(items)
       .where(eq(items.pairId, pairId))
       .all()
-      .filter((item) => item.rightsStatus === 'research-original')
+      .filter(canDisplay)
     return {
       pairId,
       boundaryTested: releasePair[0]?.boundaryTested ?? pairId,
