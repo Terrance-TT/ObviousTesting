@@ -8,6 +8,7 @@
     "seed": "tsx scripts/seed/seed.ts",
     "seed:db": "tsx scripts/seed-db/seed-db.ts",
     "demo:student": "tsx scripts/demo-student/demo-student.ts",
+    "eval:probe-judgment": "tsx scripts/eval-probe-judgment/main.ts",
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
