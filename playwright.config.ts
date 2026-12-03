@@ -16,7 +16,9 @@ export default defineConfig({
     trace: 'retain-on-failure',
   },
   webServer: {
-    command: 'rm -f data/e2e.db && npm run seed:db && npx next start -p 3100',
+    // The demo student's data feeds the pattern-view E2E (OD-6 D5); it is
+    // idempotent, and a fresh store here means it always runs exactly once.
+    command: 'rm -f data/e2e.db && npm run seed:db && npm run demo:student && npx next start -p 3100',
     port: 3100,
     reuseExistingServer: !process.env.CI,
     timeout: 120_000,
