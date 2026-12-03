@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { eq } from 'drizzle-orm'
 import { createDb } from '../app/db/client'
+import { initializeSchema } from '../app/db/bootstrap'
 import {
   analysisRuns,
   attempts,
@@ -153,6 +154,38 @@ describe('analysis_runs immutability', () => {
     const ids = seedBaseline()
     seedRun(ids.reflectionId)
     expect(() => sqlite.exec("DELETE FROM analysis_runs WHERE id = 'run1'")).toThrow(/immutable/)
+  })
+
+  it('permits the free-text redaction channel but refuses a structural change bundled with it', () => {
+    const ids = seedBaseline()
+    seedRun(ids.reflectionId, {
+      steps: JSON.stringify([{ stepId: 's1', description: 'echoed prose', evidenceSpanIds: [] }]),
+      scopeLimit: 'echoed prose',
+    })
+    // The channel: the student-carried free-text columns, alone.
+    sqlite.exec(
+      `UPDATE analysis_runs SET scope_limit = '[analysis text removed by account deletion]' WHERE id = 'run1'`,
+    )
+    // A redaction bundled with a structural change still aborts.
+    expect(() =>
+      sqlite.exec("UPDATE analysis_runs SET scope_limit = 'x', status = 'failed' WHERE id = 'run1'"),
+    ).toThrow(/immutable/)
+  })
+
+  it('replaces a stale no-update trigger so existing databases pick up the redaction channel', () => {
+    const ids = seedBaseline()
+    seedRun(ids.reflectionId)
+    // Simulate a database created before this change: its trigger permits
+    // evidence_spans alone and aborts any free-text change.
+    sqlite.exec('DROP TRIGGER analysis_runs_no_update')
+    sqlite.exec(
+      "CREATE TRIGGER analysis_runs_no_update BEFORE UPDATE ON analysis_runs BEGIN SELECT RAISE(ABORT, 'stale'); END;",
+    )
+    initializeSchema(sqlite) // the boot path over the existing database
+    // The recreated trigger permits the free-text redaction channel...
+    expect(() => sqlite.exec("UPDATE analysis_runs SET scope_limit = 'x' WHERE id = 'run1'")).not.toThrow()
+    // ...while ordinary updates stay refused.
+    expect(() => sqlite.exec("UPDATE analysis_runs SET status = 'failed' WHERE id = 'run1'")).toThrow(/immutable/)
   })
 
   it('accepts a superseding run that references its predecessor', () => {
