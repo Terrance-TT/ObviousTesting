@@ -154,6 +154,34 @@ BEFORE DELETE ON analysis_runs
 BEGIN
   SELECT RAISE(ABORT, 'analysis_runs is immutable; records are never deleted');
 END;
+
+-- OD-7: probe turns are insert-once too — the signed rule "no reclassification
+-- of existing probe turns" is structural, not convention. Pinned (never
+-- updatable): every structural column including supports_hypothesis — neither
+-- the student-chosen values of pre-OD-7 turns nor the adapter-judged values
+-- after it may be rewritten. Deliberately NOT pinned: the student-carried
+-- response columns (exact_response, response_encrypted, response_state) — the
+-- deletion path's only redaction channel. Like analysis_runs_no_update,
+-- recreated on every boot: SQLite has no ALTER TRIGGER, and this definition
+-- may tighten.
+DROP TRIGGER IF EXISTS probe_turns_no_update;
+CREATE TRIGGER IF NOT EXISTS probe_turns_no_update
+BEFORE UPDATE ON probe_turns
+WHEN NOT (
+   NEW.id IS OLD.id
+   AND NEW.run_id IS OLD.run_id
+   AND NEW.probe_id IS OLD.probe_id
+   AND NEW.template_used IS OLD.template_used
+   AND NEW.exact_question IS OLD.exact_question
+   AND NEW.target_hypotheses IS OLD.target_hypotheses
+   AND NEW.supports_hypothesis IS OLD.supports_hypothesis
+   AND NEW.exposure IS OLD.exposure
+   AND NEW.asked_at IS OLD.asked_at
+   AND NEW.responded_at IS OLD.responded_at
+)
+BEGIN
+  SELECT RAISE(ABORT, 'probe_turns are immutable; no reclassification of existing probe turns — the only permitted changes are the deletion path redacting exact_response, response_encrypted and response_state');
+END;
 `
 
 /**

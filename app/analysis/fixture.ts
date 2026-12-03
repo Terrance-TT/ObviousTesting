@@ -11,10 +11,12 @@
  * The observed ERR comes from this adapter's own deterministic option→ERR
  * mapping (the release carries no option→ERR mapping of its own — OD-6 D1).
  */
-import type { AnalysisAdapter, AnalyzeInput, RunDraft, ObservedErrDraft } from './types'
+import type { AnalysisAdapter, AnalyzeInput, RunDraft, ObservedErrDraft, ProbeJudgmentInput, ProbeJudgmentResult } from './types'
 
 const MODEL_ID = 'fixture-deterministic-v1'
 const PROMPT_VERSION = 'fixture-1.0.0'
+/** The probe judgment has its own version constant — bumping it is a human act, like PROMPT_VERSION. */
+export const FIXTURE_PROBE_JUDGMENT_VERSION = 'fixture-probe-1.0.0'
 
 /** Next actions for the two live-hypothesis case — deliberately different, to gate the probe. */
 const RELATION_PROBE_ACTION = 'Run the relation probe to separate the two readings before any practice.'
@@ -53,6 +55,42 @@ export class FixtureAnalysisAdapter implements AnalysisAdapter {
       observedErr: fixtureObservedErr(input),
     })
   }
+
+  async judgeProbeSupport(input: ProbeJudgmentInput): Promise<ProbeJudgmentResult> {
+    return fixtureProbeJudgment(input)
+  }
+}
+
+/** Generic words excluded from the judgment's keyword rule — every cause id carries "CAUSE". */
+const GENERIC_WORDS = new Set(['cause', 'with', 'that', 'this', 'when', 'what'])
+
+/**
+ * The fixture's probe judgment: a designed deterministic rule, the judgment
+ * analogue of the run-level branch on correctness. A response that names one
+ * of the targeted explanations — by its cause id or a distinctive word from
+ * its student-facing label — supports that cause (the competing targeted
+ * cause then reads as eliminated in aggregation); anything else, including an
+ * empty response, stays unresolved. Same input, same judgment, every time.
+ */
+export function fixtureProbeJudgment(input: ProbeJudgmentInput): ProbeJudgmentResult {
+  const text = input.verbatimResponse.trim().toLowerCase()
+  if (text === '') {
+    return null
+  }
+  for (const target of input.targetHypotheses) {
+    if (judgmentKeywords(target).some((keyword) => text.includes(keyword))) {
+      return target.causeId
+    }
+  }
+  return null
+}
+
+/** Distinctive words of a targeted cause: its student-facing label and cause id, lowercased. */
+function judgmentKeywords(target: { causeId: string; label: string }): string[] {
+  return `${target.causeId} ${target.label}`
+    .toLowerCase()
+    .split(/[^a-z0-9]+/)
+    .filter((word) => word.length >= 4 && !GENERIC_WORDS.has(word))
 }
 
 interface DraftOptions {

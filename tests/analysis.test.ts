@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { shouldProbe } from '../app/analysis/shouldProbe'
 import { composeFeedbackText } from '../app/analysis/composeFeedback'
-import { FixtureAnalysisAdapter } from '../app/analysis/fixture'
-import type { HypothesisDraft, RunDraft } from '../app/analysis/types'
+import { FixtureAnalysisAdapter, FIXTURE_PROBE_JUDGMENT_VERSION, fixtureProbeJudgment } from '../app/analysis/fixture'
+import type { HypothesisDraft, RunDraft, ProbeJudgmentInput } from '../app/analysis/types'
 import { getRelease } from '../app/db/items'
 import type { TaxonomyRelease } from '../src/export/types'
 
@@ -68,6 +68,67 @@ describe('shouldProbe — the decision-first gate', () => {
         ]),
       ),
     ).toBe(false)
+  })
+})
+
+describe('fixture probe judgment (OD-7)', () => {
+  const release: TaxonomyRelease = getRelease()
+  const adapter = new FixtureAnalysisAdapter()
+  const targets = [
+    { causeId: 'CAUSE-TRANSIENT-EXECUTION-SLIP', label: 'Temporary execution slip' },
+    { causeId: 'CAUSE-UNSTABLE-DIRECTION-MODEL', label: 'Unstable relationship-direction model' },
+  ]
+
+  function probeInput(response: string): ProbeJudgmentInput {
+    return {
+      probeQuestion: 'What did you understand this part to mean when you first read it?',
+      verbatimResponse: response,
+      reasoningText: 'I picked B because the second speaker accepts the benefit.',
+      targetHypotheses: targets,
+      release,
+    }
+  }
+
+  it('exports its judgment version constant', () => {
+    expect(FIXTURE_PROBE_JUDGMENT_VERSION).toBe('fixture-probe-1.0.0')
+  })
+
+  it('supports the targeted cause the response names by a label keyword', async () => {
+    expect(await adapter.judgeProbeSupport(probeInput('I had the direction of the relationship backwards.'))).toBe(
+      'CAUSE-UNSTABLE-DIRECTION-MODEL',
+    )
+    expect(await adapter.judgeProbeSupport(probeInput('It was just a slip in the moment.'))).toBe(
+      'CAUSE-TRANSIENT-EXECUTION-SLIP',
+    )
+  })
+
+  it('names a cause by its id too', async () => {
+    expect(
+      await adapter.judgeProbeSupport(probeInput('I think this matches CAUSE-TRANSIENT-EXECUTION-SLIP.')),
+    ).toBe('CAUSE-TRANSIENT-EXECUTION-SLIP')
+  })
+
+  it('stays unresolved on an empty, ambiguous or off-topic response', async () => {
+    expect(await adapter.judgeProbeSupport(probeInput('   '))).toBeNull()
+    expect(await adapter.judgeProbeSupport(probeInput('I thought both speakers agreed on the produce part.'))).toBeNull()
+    expect(await adapter.judgeProbeSupport(probeInput('Not sure, honestly.'))).toBeNull()
+  })
+
+  it('is deterministic: same input, same judgment', async () => {
+    for (const response of ['I had the direction wrong.', 'A slip in the moment.', 'No idea.']) {
+      const once = await adapter.judgeProbeSupport(probeInput(response))
+      const again = await adapter.judgeProbeSupport(probeInput(response))
+      expect(again).toBe(once)
+    }
+    expect(fixtureProbeJudgment(probeInput('I had the direction wrong.'))).toBe('CAUSE-UNSTABLE-DIRECTION-MODEL')
+  })
+
+  it('never emits an id outside the targeted set', async () => {
+    const inSet = new Set(targets.map((t) => t.causeId))
+    for (const response of ['direction', 'slip', 'execution', 'unstable model', 'frequency treated as proof', '']) {
+      const judged = await adapter.judgeProbeSupport(probeInput(response))
+      expect(judged === null || inSet.has(judged)).toBe(true)
+    }
   })
 })
 

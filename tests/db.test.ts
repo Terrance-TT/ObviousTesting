@@ -202,6 +202,72 @@ describe('analysis_runs immutability', () => {
   })
 })
 
+describe('probe_turns immutability (OD-7)', () => {
+  function seedTurn(): void {
+    const ids = seedBaseline()
+    seedRun(ids.reflectionId)
+    db.insert(probeTurns)
+      .values({ id: 'p1', runId: 'run1', probeId: 'PRB-03', templateUsed: 'primary', exactQuestion: 'q?', exactResponse: 'resp', responseState: 'captured', targetHypotheses: '["CAUSE-UNSTABLE-DIRECTION-MODEL"]', supportsHypothesis: 'CAUSE-UNSTABLE-DIRECTION-MODEL', exposure: 'SEEN', askedAt: '2026-12-02T00:03:00Z', respondedAt: '2026-12-02T00:03:10Z' })
+      .run()
+  }
+
+  it('refuses any update of the judged support — no reclassification', () => {
+    seedTurn()
+    expect(() =>
+      sqlite.exec("UPDATE probe_turns SET supports_hypothesis = 'CAUSE-TRANSIENT-EXECUTION-SLIP' WHERE id = 'p1'"),
+    ).toThrow(/immutable/)
+  })
+
+  it('refuses structural rewrites but treats the response columns as the free redaction channel', () => {
+    seedTurn()
+    // A structural column rewrite aborts (supports_hypothesis is test 1's subject).
+    expect(() => sqlite.exec("UPDATE probe_turns SET probe_id = 'PRB-02' WHERE id = 'p1'")).toThrow(/immutable/)
+    // The response columns are the deletion path's channel — writable alone,
+    // whatever the value: SQLite triggers cannot distinguish callers, so the
+    // protection lives in the pinned structural columns.
+    expect(() =>
+      sqlite.exec("UPDATE probe_turns SET exact_response = 'x', response_state = 'captured' WHERE id = 'p1'"),
+    ).not.toThrow()
+  })
+
+  it('permits the deletion carve-out columns alone', () => {
+    seedTurn()
+    // Exactly the deleteAccount redaction: response columns only, support untouched.
+    expect(() =>
+      sqlite.exec(
+        "UPDATE probe_turns SET exact_response = NULL, response_encrypted = 'enc', response_state = 'deleted' WHERE id = 'p1'",
+      ),
+    ).not.toThrow()
+    const turn = db.select().from(probeTurns).where(eq(probeTurns.id, 'p1')).get()
+    expect(turn?.supportsHypothesis).toBe('CAUSE-UNSTABLE-DIRECTION-MODEL')
+    expect(turn?.responseState).toBe('deleted')
+    // A carve-out bundled with a support rewrite still aborts.
+    expect(() =>
+      sqlite.exec("UPDATE probe_turns SET response_state = 'captured', supports_hypothesis = NULL WHERE id = 'p1'"),
+    ).toThrow(/immutable/)
+  })
+
+  it('replaces a stale no-update trigger so existing databases pick up the carve-out', () => {
+    seedTurn()
+    // Simulate a database created before OD-7: the trigger forbids every update.
+    sqlite.exec('DROP TRIGGER probe_turns_no_update')
+    sqlite.exec(
+      "CREATE TRIGGER probe_turns_no_update BEFORE UPDATE ON probe_turns BEGIN SELECT RAISE(ABORT, 'stale'); END;",
+    )
+    initializeSchema(sqlite) // the boot path over the existing database
+    // The recreated trigger permits the deletion carve-out...
+    expect(() =>
+      sqlite.exec(
+        "UPDATE probe_turns SET exact_response = NULL, response_encrypted = 'enc', response_state = 'deleted' WHERE id = 'p1'",
+      ),
+    ).not.toThrow()
+    // ...while a support rewrite stays refused.
+    expect(() =>
+      sqlite.exec("UPDATE probe_turns SET supports_hypothesis = 'CAUSE-TRANSIENT-EXECUTION-SLIP' WHERE id = 'p1'"),
+    ).toThrow(/immutable/)
+  })
+})
+
 function eqId(id: string) {
   return eq(reflections.id, id)
 }

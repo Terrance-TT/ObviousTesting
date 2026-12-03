@@ -5,6 +5,10 @@
  * multi-question student whose runs cross the default threshold, so every
  * invariant (immutable runs, probe turns, matched-pair outcomes) holds.
  *
+ * OD-7: the demo never picks a support. Each captured probe response is
+ * judged by the selected adapter (fixture-deterministic without a key), so
+ * the evidence — supported, eliminated, skipped — is app-judged.
+ *
  * Deterministic and idempotent: the demo student is found by alias, and a
  * re-run prints the existing student's summary without writing anything.
  *
@@ -17,7 +21,7 @@ import { startAttempt, answerAttempt } from '../../app/actions/attempts'
 import { submitReflection } from '../../app/actions/reflections'
 import { runAnalysis } from '../../app/actions/runs'
 import { recordFeedbackShown } from '../../app/actions/feedback'
-import { recordProbeTurn } from '../../app/actions/probes'
+import { respondToProbe } from '../../app/loop/probeRespond'
 import { recordOutcome } from '../../app/actions/outcomes'
 import { getDb, closeDb } from '../../app/db/client'
 import { analysisRuns as runs, attempts, items, probeTurns, reflections, users, type AnalysisRunRow, type ItemRow, type ProbeTurnRow } from '../../app/db/schema'
@@ -38,11 +42,17 @@ const REFLECTIONS = [
   'B seemed right since the argument was about gardens. I was unsure what the second part added.',
   'I chose B because it matched the main claim. The distinction between the speakers felt irrelevant.',
 ]
-/** One supported, one eliminated, one skipped — every probe-evidence state in the demo. */
-const PROBES: Array<{ supported: string | null; skipped?: boolean }> = [
-  { supported: 'CAUSE-UNSTABLE-DIRECTION-MODEL' },
-  { supported: 'CAUSE-TRANSIENT-EXECUTION-SLIP' },
-  { supported: null, skipped: true },
+/**
+ * Captured probe responses, keyed to the fixture judgment's keyword rule
+ * (fixture-probe-1.0.0): the first names the direction of the relationship
+ * (the unstable-direction cause is judged supported), the second a slip in
+ * the moment (the execution-slip cause), and the third probe is skipped —
+ * supported, eliminated and unresolved all land in the demo evidence,
+ * app-judged, never student-picked. Any further loop would be skipped.
+ */
+const PROBE_RESPONSES = [
+  'Reading it again, I think I had the direction of the relationship backwards — I mapped the claims the wrong way round.',
+  'Honestly it was a slip in the moment; I knew how the two speakers related but picked the wrong option.',
 ]
 
 async function main(): Promise<void> {
@@ -109,23 +119,17 @@ async function main(): Promise<void> {
       throw new Error('Demo: no probe template available from the release')
     }
     const options = parseOptions(storedItem)
-    const probe = PROBES[index] ?? { supported: null }
-    await recordProbeTurn({
+    const skipped = index >= PROBE_RESPONSES.length
+    await respondToProbe({
       runId,
       probeId: template.probeId,
-      templateUsed: 'primary',
       exactQuestion: renderProbeQuestion(template, {
         itemStimulus: storedItem.stimulus,
         selectedOptionText: options[optionLetters(options).indexOf(wrongPick)] ?? '',
         evidenceQuotes: draft.evidenceSpans.map((span) => span.quote),
       }),
-      targetHypotheses: draft.hypotheses.filter((h) => h.status === 'live').map((h) => h.causeId),
-      responseState: probe.skipped ? 'skipped' : 'captured',
-      ...(probe.skipped
-        ? {}
-        : { exactResponse: 'Reading it again, I had assumed the second reading without checking it against the first.' }),
-      supportsHypothesis: probe.supported ?? undefined,
-      exposure: 'SEEN',
+      skipped,
+      ...(skipped ? {} : { exactResponse: PROBE_RESPONSES[index] }),
     })
 
     const freshAttemptId = await startAttempt({ userId, itemId: partner.itemId })
@@ -134,7 +138,29 @@ async function main(): Promise<void> {
   }
 
   console.log(`Demo student created (${userId}) across ${baselines.length} matched pairs.`)
+  verifyJudgedEvidence(userId)
   summarize(userId)
+}
+
+/**
+ * The demo's documented outcome must hold: three probe turns — two
+ * adapter-judged, each naming a different targeted cause (so each cause reads
+ * as one supported and one eliminated in aggregation), and one skipped. Any
+ * drift here would silently change what the pattern-view E2E asserts.
+ */
+function verifyJudgedEvidence(userId: string): void {
+  const db = getDb()
+  const turns = getRunsForUser(userId).flatMap((run) =>
+    db.select().from(probeTurns).where(eq(probeTurns.runId, run.id)).all(),
+  )
+  const skipped = turns.filter((t) => t.responseState === 'skipped')
+  const judged = turns.filter((t) => t.supportsHypothesis !== null)
+  const distinctSupports = new Set(judged.map((t) => t.supportsHypothesis))
+  if (turns.length !== LOOP_COUNT || skipped.length !== 1 || judged.length !== 2 || distinctSupports.size !== 2) {
+    throw new Error(
+      `Demo probe evidence drifted: ${judged.length} judged (${[...distinctSupports].join(', ')}), ${skipped.length} skipped of ${turns.length} turns`,
+    )
+  }
 }
 
 // --- read-back helpers (summarize from the same rows the pattern view reads) ---

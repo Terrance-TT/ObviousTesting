@@ -15,7 +15,7 @@ import { startAttempt, answerAttempt } from '../actions/attempts'
 import { submitReflection } from '../actions/reflections'
 import { runAnalysis } from '../actions/runs'
 import { recordFeedbackShown } from '../actions/feedback'
-import { recordProbeTurn } from '../actions/probes'
+import { respondToProbe } from './probeRespond'
 import { recordOutcome } from '../actions/outcomes'
 import { deleteAccount } from '../actions/account'
 import { getDb } from '../db/client'
@@ -111,34 +111,20 @@ export async function probeRespondAction(formData: FormData): Promise<void> {
   const runId = requireField(formData, 'runId')
   const probeId = requireField(formData, 'probeId')
   const exactQuestion = requireField(formData, 'exactQuestion')
-  const targetHypotheses = requireField(formData, 'targetHypotheses')
-    .split(',')
-    .map((id) => id.trim())
-    .filter(Boolean)
   const skipped = formData.get('skip') === '1'
   const responseText = formData.get('response')
   if (!skipped && (typeof responseText !== 'string' || responseText.trim().length === 0)) {
     throw new ActionError('A probe response is required unless the probe is skipped')
   }
-  // Which explanation the response supports: the release's cause name labels
-  // key by cause id. Omitted or not among the targeted ids (ambiguous) is the
-  // same outcome — the turn stays unresolved (null), never a guess.
-  const supportsHypothesisRaw = formData.get('supportsHypothesis')
-  const supportsHypothesis =
-    typeof supportsHypothesisRaw === 'string' && targetHypotheses.includes(supportsHypothesisRaw)
-      ? supportsHypothesisRaw
-      : undefined
-  await recordProbeTurn({
+  // OD-7: no student support choice and no client-carried targeted set —
+  // respondToProbe derives the targeted set from the run's live hypotheses
+  // and the selected adapter judges the support server-side.
+  await respondToProbe({
     runId,
     probeId,
-    templateUsed: 'primary',
     exactQuestion,
-    targetHypotheses,
-    responseState: skipped ? 'skipped' : 'captured',
+    skipped,
     exactResponse: skipped ? undefined : String(responseText),
-    supportsHypothesis,
-    // The probe text itself was displayed — an exposure event, captured here.
-    exposure: 'SEEN',
   })
   redirect(`/fresh/${runId}`)
 }

@@ -368,3 +368,32 @@ describe('observed_err storage — boot migration and immutability carve-out', (
     expect(() => sqlite.prepare(`DELETE FROM analysis_runs WHERE id = 'run-1'`).run()).toThrow()
   })
 })
+
+describe('adapter-judged probe evidence (OD-7)', () => {
+  // Aggregation is input-source-agnostic: a judged support id aggregates
+  // exactly like a student-chosen one — supporting one targeted cause counts
+  // as eliminating its targeted competitors, and an adapter failure (stored
+  // null) stays unresolved.
+  it('reads a judged support id as supported/eliminated per cause', () => {
+    const run = makeRun({ id: 'r1', hypotheses: JSON.stringify([
+      { causeId: CAUSE_A, status: 'live', evidenceSpanIds: [], decisionIfSupported: 'Do X.' },
+      { causeId: CAUSE_B, status: 'live', evidenceSpanIds: [], decisionIfSupported: 'Do Y.' },
+    ]) })
+    const turns = [
+      capturedTurn({ id: 't1', runId: run.id, supportsHypothesis: CAUSE_A }),
+      capturedTurn({ id: 't2', runId: run.id, supportsHypothesis: CAUSE_B }),
+      capturedTurn({ id: 't3', runId: run.id, supportsHypothesis: null }),
+    ]
+    const judged = aggregatePatterns([input(run, { probeTurns: turns })], 1)
+    expect(judged.causePatterns.find((p) => p.signalId === CAUSE_A)?.probeEvidence).toEqual({
+      supported: 1,
+      eliminated: 1,
+      unresolved: 1,
+    })
+    expect(judged.causePatterns.find((p) => p.signalId === CAUSE_B)?.probeEvidence).toEqual({
+      supported: 1,
+      eliminated: 1,
+      unresolved: 1,
+    })
+  })
+})
