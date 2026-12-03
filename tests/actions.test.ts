@@ -9,6 +9,7 @@ import { recordFeedbackShown } from '../app/actions/feedback'
 import { recordProbeTurn } from '../app/actions/probes'
 import { recordOutcome } from '../app/actions/outcomes'
 import { deleteAccount } from '../app/actions/account'
+import { respondToProbe } from '../app/loop/probeRespond'
 import { createDb } from '../app/db/client'
 import { pinClock } from '../app/db/clock'
 import { getRelease, loadItemsIntoStore } from '../app/db/items'
@@ -165,6 +166,7 @@ describe('the full loop over the seed pair', () => {
         analyze: async () => {
           throw new Error('provider down')
         },
+        judgeProbeSupport: async () => null,
       },
     })
     const failed = await getRun(failingRunId)
@@ -270,7 +272,13 @@ describe('deletion path', () => {
       observedErr: null,
       error: null,
     }
-    const runId = await runAnalysis({ reflectionId, adapter: { analyze: async () => echoDraft } })
+    const runId = await runAnalysis({
+      reflectionId,
+      adapter: {
+        analyze: async () => echoDraft,
+        judgeProbeSupport: async () => null,
+      },
+    })
     await recordFeedbackShown({ runId })
 
     await deleteAccount({ userId })
@@ -419,5 +427,134 @@ describe('probe support attribution (OD-6 D2)', () => {
         exposure: 'SEEN',
       }),
     ).rejects.toThrow(/must be one of the targeted hypotheses/)
+  })
+})
+
+describe('app-judged probe support (OD-7)', () => {
+  const CAPTURED_RESPONSE = 'I think I had the direction of the relationship backwards.'
+
+  async function seedRunWithProbeGate(): Promise<string> {
+    const { reflectionId } = await seedLoop()
+    return runAnalysis({ reflectionId, adapter: new FixtureAnalysisAdapter() })
+  }
+
+  it('derives the target set server-side from the run and stores the adapter-judged support', async () => {
+    const opened = createDb(freshStore())
+    sqlite = opened.sqlite
+    db = opened.db
+    restoreClock = pinClock(() => new Date(Date.UTC(2026, 11, 2, 12, 0, 0)))
+
+    const runId = await seedRunWithProbeGate()
+    const runBefore = db.select().from(analysisRuns).where(eq(analysisRuns.id, runId)).get()
+
+    const turnId = await respondToProbe({
+      runId,
+      probeId: 'PRB-03',
+      exactQuestion: 'Which explanation fits?',
+      skipped: false,
+      exactResponse: CAPTURED_RESPONSE,
+      adapter: new FixtureAnalysisAdapter(),
+    })
+
+    const turn = db.select().from(probeTurns).where(eq(probeTurns.id, turnId)).get()
+    // The targeted set comes from the run's live hypotheses, not from any client field.
+    expect(JSON.parse(turn?.targetHypotheses ?? '[]')).toEqual([
+      'CAUSE-TRANSIENT-EXECUTION-SLIP',
+      'CAUSE-UNSTABLE-DIRECTION-MODEL',
+    ])
+    // The fixture judgment's keyword rule: "direction" names the unstable-direction cause.
+    expect(turn?.supportsHypothesis).toBe('CAUSE-UNSTABLE-DIRECTION-MODEL')
+    expect(turn?.exactResponse).toBe(CAPTURED_RESPONSE)
+    // The turn is the only write: the immutable run is byte-identical.
+    const runAfter = db.select().from(analysisRuns).where(eq(analysisRuns.id, runId)).get()
+    expect(runAfter).toEqual(runBefore)
+  })
+
+  it('a failed judgment stores unresolved while the verbatim response is still captured', async () => {
+    const opened = createDb(freshStore())
+    sqlite = opened.sqlite
+    db = opened.db
+    restoreClock = pinClock(() => new Date(Date.UTC(2026, 11, 2, 12, 0, 0)))
+
+    const runId = await seedRunWithProbeGate()
+    const turnId = await respondToProbe({
+      runId,
+      probeId: 'PRB-03',
+      exactQuestion: 'Which explanation fits?',
+      skipped: false,
+      exactResponse: CAPTURED_RESPONSE,
+      adapter: {
+        analyze: async () => {
+          throw new Error('not used')
+        },
+        judgeProbeSupport: async () => {
+          throw new Error('kimi down')
+        },
+      },
+    })
+
+    const turn = db.select().from(probeTurns).where(eq(probeTurns.id, turnId)).get()
+    expect(turn?.supportsHypothesis).toBeNull()
+    expect(turn?.exactResponse).toBe(CAPTURED_RESPONSE)
+    expect(turn?.responseState).toBe('captured')
+  })
+
+  it('a skipped probe stores no support and never reaches the judgment', async () => {
+    const opened = createDb(freshStore())
+    sqlite = opened.sqlite
+    db = opened.db
+    restoreClock = pinClock(() => new Date(Date.UTC(2026, 11, 2, 12, 0, 0)))
+
+    const runId = await seedRunWithProbeGate()
+    let judged = false
+    const turnId = await respondToProbe({
+      runId,
+      probeId: 'PRB-03',
+      exactQuestion: 'Which explanation fits?',
+      skipped: true,
+      adapter: {
+        analyze: async () => {
+          throw new Error('not used')
+        },
+        judgeProbeSupport: async () => {
+          judged = true
+          return null
+        },
+      },
+    })
+
+    expect(judged).toBe(false)
+    const turn = db.select().from(probeTurns).where(eq(probeTurns.id, turnId)).get()
+    expect(turn?.responseState).toBe('skipped')
+    expect(turn?.supportsHypothesis).toBeNull()
+  })
+
+  it('account deletion over a judged turn still redacts the response and leaves the support id', async () => {
+    process.env.ORBIT_DELETION_KEY = 'test-deletion-key'
+    const opened = createDb(freshStore())
+    sqlite = opened.sqlite
+    db = opened.db
+    restoreClock = pinClock(() => new Date(Date.UTC(2026, 11, 2, 12, 0, 0)))
+
+    const { userId, reflectionId } = await seedLoop()
+    const runId = await runAnalysis({ reflectionId, adapter: new FixtureAnalysisAdapter() })
+    const turnId = await respondToProbe({
+      runId,
+      probeId: 'PRB-03',
+      exactQuestion: 'Which explanation fits?',
+      skipped: false,
+      exactResponse: 'My name is Student A. I had the direction of the relationship backwards.',
+      adapter: new FixtureAnalysisAdapter(),
+    })
+
+    await deleteAccount({ userId })
+
+    const turn = db.select().from(probeTurns).where(eq(probeTurns.id, turnId)).get()
+    expect(turn?.exactResponse).toBeNull()
+    expect(turn?.responseEncrypted).toBeTruthy()
+    expect(decryptAfterDeletion(turn?.responseEncrypted ?? '')).toBe('My name is Student A. I had the direction of the relationship backwards.')
+    expect(turn?.responseState).toBe('deleted')
+    // The support id is a bare taxonomy id — no prose, nothing to redact.
+    expect(turn?.supportsHypothesis).toBe('CAUSE-UNSTABLE-DIRECTION-MODEL')
   })
 })

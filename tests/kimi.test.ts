@@ -2,9 +2,13 @@ import { describe, expect, it } from 'vitest'
 import {
   KimiAnalysisAdapter,
   KIMI_PROMPT_VERSION,
+  KIMI_PROBE_PROMPT_VERSION,
   KIMI_DEFAULT_MODEL_ID,
   kimiApiKeyFromEnv,
   parseModelDraft,
+  parseProbeJudgment,
+  probeJudgeSystemPrompt,
+  probeJudgeUserPrompt,
   systemPrompt,
   userPrompt,
 } from '../app/analysis/kimi'
@@ -12,7 +16,7 @@ import { resolveAnalysisAdapter } from '../app/analysis/resolve'
 import { FixtureAnalysisAdapter } from '../app/analysis/fixture'
 import { shouldProbe } from '../app/analysis/shouldProbe'
 import { getRelease } from '../app/db/items'
-import type { AnalyzeInput } from '../app/analysis/types'
+import type { AnalyzeInput, ProbeJudgmentInput } from '../app/analysis/types'
 import type { TaxonomyRelease } from '../src/export/types'
 
 const release: TaxonomyRelease = getRelease()
@@ -287,6 +291,108 @@ describe('adapter resolution — graceful fallback', () => {
     const kimiDraft = await new KimiAnalysisAdapter({ apiKey: 'k', fetchImpl }).analyze(input())
     expect(kimiDraft.modelId).toBe(KIMI_DEFAULT_MODEL_ID)
     expect(kimiDraft.modelId).not.toBe(fixtureDraft.modelId)
+  })
+})
+
+describe('probe judgment (OD-7)', () => {
+  const targeted = [
+    { causeId: 'CAUSE-TRANSIENT-EXECUTION-SLIP', label: 'Temporary execution slip' },
+    { causeId: 'CAUSE-UNSTABLE-DIRECTION-MODEL', label: 'Unstable relationship-direction model' },
+  ]
+
+  function probeInput(): ProbeJudgmentInput {
+    return {
+      probeQuestion: 'What did you understand this part to mean when you first read it?',
+      verbatimResponse: 'I thought both speakers agreed on the produce part.',
+      reasoningText: 'I picked B because the second speaker accepts the benefit.',
+      targetHypotheses: targeted,
+      release,
+    }
+  }
+
+  it('runs the judgment through the chat-completions seam with the verbatim inputs and the targeted ids', async () => {
+    const { fetchImpl, calls } = mockFetch(JSON.stringify({ supportsHypothesis: 'CAUSE-TRANSIENT-EXECUTION-SLIP' }))
+    const adapter = new KimiAnalysisAdapter({ apiKey: 'test-key', fetchImpl })
+    const judged = await adapter.judgeProbeSupport(probeInput())
+    expect(judged).toBe('CAUSE-TRANSIENT-EXECUTION-SLIP')
+    expect(calls).toHaveLength(1)
+    expect(calls[0]!.url).toBe('https://api.moonshot.ai/v1/chat/completions')
+    const headers = new Headers(calls[0]!.init.headers)
+    expect(headers.get('Authorization')).toBe('Bearer test-key')
+    const body = JSON.parse(String(calls[0]!.init.body))
+    expect(body.messages[0].role).toBe('system')
+    expect(body.messages[1].role).toBe('user')
+    expect(body.messages[1].content).toContain('I thought both speakers agreed on the produce part.')
+    expect(body.messages[1].content).toContain('I picked B because the second speaker accepts the benefit.')
+    for (const target of targeted) {
+      expect(body.messages[1].content).toContain(target.causeId)
+    }
+    // Only the targeted ids are on offer — the rest of the codebook is not.
+    expect(body.messages[1].content).not.toContain('CAUSE-CRITICAL-TERM-MISINTERPRETATION')
+  })
+
+  it('pins the judgment prompt version constants — separate from run analysis', () => {
+    expect(KIMI_PROBE_PROMPT_VERSION).toBe('kimi-probe-judgment-1.0.0')
+    expect(KIMI_PROMPT_VERSION).toBe('kimi-analysis-1.1.0')
+  })
+
+  it('resolves an invented or out-of-set id to unresolved — rejected, never repaired or thrown', async () => {
+    // An id outside the targeted set, even one the release ontology carries.
+    const outOfSet = mockFetch(JSON.stringify({ supportsHypothesis: 'CAUSE-CRITICAL-TERM-MISINTERPRETATION' }))
+    const invented = mockFetch(JSON.stringify({ supportsHypothesis: 'CAUSE-MADE-UP' }))
+    const adapter = new KimiAnalysisAdapter({ apiKey: 'k', fetchImpl: outOfSet.fetchImpl })
+    expect(await adapter.judgeProbeSupport(probeInput())).toBeNull()
+    expect(
+      await new KimiAnalysisAdapter({ apiKey: 'k', fetchImpl: invented.fetchImpl }).judgeProbeSupport(probeInput()),
+    ).toBeNull()
+  })
+
+  it('resolves an HTTP failure, a non-JSON reply and an explicit null to unresolved — the adapter never throws', async () => {
+    const httpError = mockFetch({ error: 'rate limit' }, 429)
+    const nonJson = mockFetch('I cannot answer that.')
+    const explicitNull = mockFetch(JSON.stringify({ supportsHypothesis: null }))
+    const adapter = new KimiAnalysisAdapter({ apiKey: 'k', fetchImpl: httpError.fetchImpl })
+    expect(await adapter.judgeProbeSupport(probeInput())).toBeNull()
+    expect(
+      await new KimiAnalysisAdapter({ apiKey: 'k', fetchImpl: nonJson.fetchImpl }).judgeProbeSupport(probeInput()),
+    ).toBeNull()
+    expect(
+      await new KimiAnalysisAdapter({ apiKey: 'k', fetchImpl: explicitNull.fetchImpl }).judgeProbeSupport(probeInput()),
+    ).toBeNull()
+  })
+
+  it('the judgment prompts name the supportsHypothesis contract', () => {
+    const system = probeJudgeSystemPrompt()
+    expect(system).toContain('"supportsHypothesis"')
+    expect(system).toContain('null')
+    const prompt = probeJudgeUserPrompt(probeInput())
+    expect(prompt).toContain('I thought both speakers agreed on the produce part.')
+    for (const target of targeted) {
+      expect(prompt).toContain(target.causeId)
+    }
+    expect(prompt).not.toContain('CAUSE-CRITICAL-TERM-MISINTERPRETATION')
+    // Run analysis is untouched.
+    expect(systemPrompt()).not.toContain('supportsHypothesis')
+  })
+
+  describe('parseProbeJudgment — direct validation', () => {
+    it('parses a targeted id', () => {
+      expect(parseProbeJudgment(JSON.stringify({ supportsHypothesis: 'CAUSE-UNSTABLE-DIRECTION-MODEL' }), probeInput())).toBe(
+        'CAUSE-UNSTABLE-DIRECTION-MODEL',
+      )
+    })
+
+    it('treats null and absent as the legitimate unresolved outcome', () => {
+      expect(parseProbeJudgment(JSON.stringify({ supportsHypothesis: null }), probeInput())).toBeNull()
+      expect(parseProbeJudgment('{}', probeInput())).toBeNull()
+    })
+
+    it('throws on an out-of-set id — reject-never-repair', () => {
+      expect(() =>
+        parseProbeJudgment(JSON.stringify({ supportsHypothesis: 'CAUSE-MADE-UP' }), probeInput()),
+      ).toThrow(/not among the targeted hypotheses/)
+      expect(() => parseProbeJudgment(JSON.stringify({ supportsHypothesis: 42 }), probeInput())).toThrow(/neither a targeted cause id nor null/)
+    })
   })
 })
 

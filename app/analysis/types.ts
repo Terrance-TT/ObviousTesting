@@ -75,4 +75,25 @@ export interface AnalyzeInput {
 
 export interface AnalysisAdapter {
   analyze(input: AnalyzeInput): Promise<RunDraft>
+  /**
+   * OD-7: judge which ONE targeted hypothesis (if any) the probe response and
+   * the student's reasoning support. This is the app's interpretation, never
+   * the student's own choice — and the judgment's accuracy is unmeasured, so
+   * every result is provisional research data. Output is one targeted cause id
+   * or null (unresolved) — nothing else; adapters normalize every failure
+   * (HTTP, parse, out-of-set id) to null rather than throwing.
+   */
+  judgeProbeSupport(input: ProbeJudgmentInput): Promise<ProbeJudgmentResult>
 }
+
+/** What a probe-judgment call carries: the probe turn's question and verbatim response, the reasoning text the run analyzed, and the targeted hypotheses (with student-facing labels) the judgment may pick from. */
+export interface ProbeJudgmentInput {
+  probeQuestion: string
+  verbatimResponse: string
+  reasoningText: string
+  targetHypotheses: Array<{ causeId: string; label: string }>
+  release: TaxonomyRelease
+}
+
+/** One targeted cause id, or null when the response stays unresolved. */
+export type ProbeJudgmentResult = string | null

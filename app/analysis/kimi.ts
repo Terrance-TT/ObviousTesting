@@ -14,11 +14,13 @@
  * This adapter never throws: a validation or HTTP failure is returned as a
  * failed RunDraft, which the persistence layer records immutably.
  */
-import type { AnalysisAdapter, AnalyzeInput, RunDraft, EvidenceSpan, TraceStep, HypothesisDraft, FeedbackDraft, ObservedErrDraft } from './types'
+import type { AnalysisAdapter, AnalyzeInput, RunDraft, EvidenceSpan, TraceStep, HypothesisDraft, FeedbackDraft, ObservedErrDraft, ProbeJudgmentInput, ProbeJudgmentResult } from './types'
 import type { HypothesisStatus } from '../db/enums'
 
 /** Bumping this is a human act: it changes what like-for-like reruns compare against. */
 export const KIMI_PROMPT_VERSION = 'kimi-analysis-1.1.0'
+/** The probe-judgment prompt has its own version constant, separate from run analysis (OD-7). */
+export const KIMI_PROBE_PROMPT_VERSION = 'kimi-probe-judgment-1.0.0'
 /** Documented chat-completions model; overridable via KIMI_MODEL_ID. */
 export const KIMI_DEFAULT_MODEL_ID = 'kimi-k2.6'
 const KIMI_DEFAULT_BASE_URL = 'https://api.moonshot.ai/v1'
@@ -58,7 +60,28 @@ export class KimiAnalysisAdapter implements AnalysisAdapter {
     }
   }
 
-  private async complete(input: AnalyzeInput): Promise<RunDraft> {
+  /**
+   * OD-7 probe judgment over the same chat-completions seam. Never throws:
+   * every failure — HTTP, parse, an invented or out-of-set id — resolves to
+   * unresolved (null). A probe turn has no failed-run shape to record into,
+   * and the student's verbatim response is the primary record; the failure is
+   * surfaced in the server log so "all probes unresolved" stays diagnosable.
+   */
+  async judgeProbeSupport(input: ProbeJudgmentInput): Promise<ProbeJudgmentResult> {
+    try {
+      const content = await this.chatCompletion([
+        { role: 'system', content: probeJudgeSystemPrompt() },
+        { role: 'user', content: probeJudgeUserPrompt(input) },
+      ])
+      return parseProbeJudgment(content, input)
+    } catch (error) {
+      console.error(`[kimi] probe judgment failed — storing unresolved (${KIMI_PROBE_PROMPT_VERSION}):`, error instanceof Error ? error.message : String(error))
+      return null
+    }
+  }
+
+  /** One chat-completions call over the fetchImpl seam; returns the message content. */
+  private async chatCompletion(messages: Array<{ role: string; content: string }>): Promise<string> {
     const response = await this.fetchImpl(`${this.baseUrl}/chat/completions`, {
       method: 'POST',
       headers: {
@@ -67,10 +90,7 @@ export class KimiAnalysisAdapter implements AnalysisAdapter {
       },
       body: JSON.stringify({
         model: this.modelId,
-        messages: [
-          { role: 'system', content: systemPrompt() },
-          { role: 'user', content: userPrompt(input) },
-        ],
+        messages,
         // No temperature override: some Kimi models (verified live against
         // kimi-k2.6, 2026-12-02) accept only the default value and reject
         // any other with a 400 invalid_request_error.
@@ -87,7 +107,14 @@ export class KimiAnalysisAdapter implements AnalysisAdapter {
     if (typeof content !== 'string' || content.trim() === '') {
       throw new Error('Kimi API response contained no message content')
     }
+    return content
+  }
 
+  private async complete(input: AnalyzeInput): Promise<RunDraft> {
+    const content = await this.chatCompletion([
+      { role: 'system', content: systemPrompt() },
+      { role: 'user', content: userPrompt(input) },
+    ])
     return parseModelDraft(content, input, this.modelId)
   }
 }
@@ -255,6 +282,68 @@ export function parseModelDraft(content: string, input: AnalyzeInput, modelId: s
     scopeLimit: typeof parsed.scopeLimit === 'string' ? parsed.scopeLimit : null,
     error: null,
   }
+}
+
+/** The versioned probe-judgment prompt (OD-7): one targeted cause id, or null — never a guess. */
+export function probeJudgeSystemPrompt(): string {
+  return [
+    'You are the TRACE probe judge for a SAT Reading tutoring research app.',
+    'You are given a probe question, the student\'s verbatim probe response, and the reasoning text',
+    'the student wrote earlier (their reflection). Decide which ONE of the targeted explanations —',
+    'if any — the response and reasoning support.',
+    '',
+    'Output STRICT JSON only (no markdown fences, no prose) with exactly this shape:',
+    '{ "supportsHypothesis": string | null }',
+    '',
+    'Rules:',
+    '- "supportsHypothesis" must be exactly one of the targeted cause ids provided, or null.',
+    '- Use null when the response is empty, ambiguous, explicitly unsure, or supports none of the',
+    '  targeted explanations. Never guess.',
+    '- This is a research classification, not a validated diagnosis.',
+  ].join('\n')
+}
+
+export function probeJudgeUserPrompt(input: ProbeJudgmentInput): string {
+  const targets = input.targetHypotheses
+    .map((t) => `- ${t.causeId}: ${t.label}`)
+    .join('\n')
+  return [
+    `PROBE QUESTION: ${input.probeQuestion}`,
+    '',
+    'STUDENT RESPONSE (verbatim):',
+    input.verbatimResponse,
+    '',
+    "STUDENT'S REASONING (the reflection the run analyzed, verbatim):",
+    input.reasoningText,
+    '',
+    'TARGETED HYPOTHESES (the only allowed support ids):',
+    targets,
+  ].join('\n')
+}
+
+/** Parse and validate the model's judgment JSON. Throws on any violation —
+ * the caller converts that into unresolved (null), so a bad or invented id is
+ * rejected, never silently repaired. */
+export function parseProbeJudgment(content: string, input: ProbeJudgmentInput): ProbeJudgmentResult {
+  const raw = extractJson(content)
+  const parsed = JSON.parse(raw) as Record<string, unknown>
+  const support = parsed.supportsHypothesis
+  // A null or absent field is the legitimate unresolved outcome.
+  if (support === null || support === undefined) {
+    return null
+  }
+  if (typeof support !== 'string' || support.trim() === '') {
+    throw new Error('Model output field "supportsHypothesis" is neither a targeted cause id nor null')
+  }
+  // Reject-never-repair, exactly like an invented causeId: a judged support
+  // outside the targeted set would corrupt pattern evidence downstream —
+  // the judgment is rejected here and the caller stores unresolved.
+  const allowed = new Set(input.targetHypotheses.map((t) => t.causeId))
+  const id = support.trim()
+  if (!allowed.has(id)) {
+    throw new Error(`Model invented probe support id "${id}" — not among the targeted hypotheses`)
+  }
+  return id
 }
 
 function failedDraft(modelId: string, error: string): RunDraft {

@@ -56,12 +56,6 @@ export default async function Feedback({ params }: { params: Promise<{ runId: st
     // inventing probe text the release never carried.
     throw new Error(`Probe gate fired for run ${runId} but no probe template is available`)
   }
-  const liveHypotheses = run.hypotheses.filter((h) => h.status === 'live')
-  const causeNames = new Map(getRelease().ontology.causes.map((c) => [c.id, c.name]))
-  const targetHypotheses = liveHypotheses.map((h) => ({
-    causeId: h.causeId,
-    label: causeNames.get(h.causeId) ?? h.causeId,
-  }))
 
   return (
     <main className="mx-auto max-w-content p-8">
@@ -70,12 +64,12 @@ export default async function Feedback({ params }: { params: Promise<{ runId: st
         <input type="hidden" name="runId" value={runId} />
         <input type="hidden" name="probeId" value={probe.template.probeId} />
         <input type="hidden" name="exactQuestion" value={probe.exactQuestion} />
-        <input type="hidden" name="targetHypotheses" value={liveHypotheses.map((h) => h.causeId).join(',')} />
+        {/* OD-7: no targeted-set field and no support choice — both are
+            derived server-side from the run's live hypotheses. */}
         <ProbeCard
           question={probe.exactQuestion}
           optionalPrompt={probe.optionalFilled}
           cueingGuard={probe.template.cueingGuard}
-          targetHypotheses={targetHypotheses}
         />
       </form>
     </main>

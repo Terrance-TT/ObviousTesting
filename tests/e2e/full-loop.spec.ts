@@ -84,9 +84,12 @@ test.describe('the full validation loop (fixture adapter)', () => {
     await expect(page.getByTestId('probe-card')).toBeVisible()
     const probeQuestion = await page.getByTestId('probe-question').innerText()
     expect(probeQuestion).not.toMatch(/\[[a-z]/) // slots are filled, never raw
-    // D2: the form records which targeted hypothesis the response supports.
-    await page.getByTestId(/^probe-support-CAUSE/).first().check()
-    await page.getByTestId('probe-response').fill('I thought both speakers agreed on the produce part.')
+    // OD-7: no student support choice — the fieldset is gone; the app judges
+    // which targeted hypothesis the response supports. The response text is a
+    // fixture judgment input: "direction" deterministically names the
+    // unstable-direction cause.
+    await expect(page.getByTestId('probe-support-fieldset')).toHaveCount(0)
+    await page.getByTestId('probe-response').fill('I thought both speakers agreed on the produce part, but I had the direction of the relationship backwards.')
     await page.getByTestId('probe-response-submit').click()
 
     // Fresh item: the pair partner, same pair_id.
@@ -108,7 +111,7 @@ test.describe('the full validation loop (fixture adapter)', () => {
     await expect(page.getByTestId('inspector-release')).toContainText('1.1.0')
     await expect(page.getByTestId('inspector-evidence')).toBeVisible()
     const probeTurn = page.getByTestId('probe-turn')
-    await expect(probeTurn).toContainText('I thought both speakers agreed on the produce part.')
+    await expect(probeTurn).toContainText('I had the direction of the relationship backwards.')
     await expect(probeTurn).toContainText(probeQuestion)
     await expect(page.getByTestId('probe-turn-support')).toContainText('CAUSE-')
     // The inspector's stored text is exactly what the student was shown.
