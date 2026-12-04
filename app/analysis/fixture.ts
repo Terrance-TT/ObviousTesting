@@ -262,8 +262,8 @@ function firstSentence(text: string): string {
 }
 
 /** OD-12: the fixture's deterministic breakdown. Both quotes come verbatim from
- * their sources by construction (the existing first-sentence patterns), so fixture
- * output always passes quote verification — the reference case for a verified breakdown. */
+ * their sources by construction (first-sentence patterns), so fixture output
+ * always passes quote verification — the reference case for a verified breakdown. */
 function fixtureBreakdown(input: AnalyzeInput, prose: { location: string; why: string } | null): FeedbackBreakdown | null {
   if (!prose) {
     return null
@@ -271,6 +271,22 @@ function fixtureBreakdown(input: AnalyzeInput, prose: { location: string; why: s
   return {
     ...prose,
     reflectionQuote: firstSentence(input.reflectionText),
-    passageCitation: firstSentence(input.item.stimulus),
+    passageCitation: firstCitableSpan(input.item.stimulus),
   }
+}
+
+/** The passage's opening span: the first sentence, extended past any abbreviation-period
+ * fragment ("Dr.") so the citation cites something a reader can actually weigh. */
+function firstCitableSpan(text: string): string {
+  let end = sentenceEnd(text, 0)
+  while (end !== -1 && text.slice(0, end).trim().length < 20) {
+    end = sentenceEnd(text, end)
+  }
+  return end === -1 ? text : text.slice(0, end)
+}
+
+/** Index just past the next sentence-ending period at or after `from`, or -1. */
+function sentenceEnd(text: string, from: number): number {
+  const match = text.slice(from).search(/[.!?](\s|$)/)
+  return match === -1 ? -1 : from + match + 1
 }
