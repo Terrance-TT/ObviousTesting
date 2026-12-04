@@ -36,6 +36,15 @@ function wrongLetter(item: ReleaseItem): string {
 const BASELINE_KEY = baselineItem.key
 const FRESH_KEY = freshItem.key
 
+// The researcher gate (OD-10 D5): the e2e passphrase comes from the same env
+// the web server is started with; supplying it once sets the remember cookie.
+const INSPECTOR_KEY = process.env.ORBIT_INSPECTOR_KEY ?? 'e2e-inspector-passphrase'
+
+async function openInspector(page: Page, path: string): Promise<void> {
+  const separator = path.includes('?') ? '&' : '?'
+  await page.goto(`${path}${separator}key=${INSPECTOR_KEY}`)
+}
+
 async function consentAs(page: Page, alias: string): Promise<void> {
   await page.goto('/')
   await page.getByTestId('begin-link').click()
@@ -105,7 +114,7 @@ test.describe('the full validation loop (fixture adapter)', () => {
     await expect(page).toHaveURL(new RegExp(`/outcome/.+`))
 
     // The inspector shows the same facts the student saw.
-    await page.goto(`/inspector/${runId}`)
+    await openInspector(page, `/inspector/${runId}`)
     await expect(page.getByTestId('inspector-model')).toContainText('fixture-deterministic-v1')
     await expect(page.getByTestId('inspector-prompt')).toContainText('fixture-1.0.0')
     await expect(page.getByTestId('inspector-release')).toContainText('1.1.0')
@@ -132,7 +141,7 @@ test.describe('the full validation loop (fixture adapter)', () => {
     await page.getByTestId('submit-answer').click()
     await expect(page.getByTestId('outcome-summary')).toBeVisible()
 
-    await page.goto(`/inspector/${runId}`)
+    await openInspector(page, `/inspector/${runId}`)
     const probeTurn = page.getByTestId('probe-turn')
     // The skip is its own recorded state — the question is quoted (by design,
     // it slot-fills from the reflection), but no response text is stored.
@@ -158,7 +167,7 @@ test.describe('the full validation loop (fixture adapter)', () => {
     await expect(page.getByTestId('baseline-result')).toContainText('Correct')
     await expect(page.getByTestId('fresh-result')).toContainText('Not correct')
 
-    await page.goto(`/inspector/${runId}`)
+    await openInspector(page, `/inspector/${runId}`)
     await expect(page.getByTestId('no-probe-turns')).toBeVisible()
   })
 
@@ -173,7 +182,7 @@ test.describe('the full validation loop (fixture adapter)', () => {
 
     // The run record survives, but what identified the student is gone —
     // including the verbatim quote its evidence span carried.
-    await page.goto(`/inspector/${runId}`)
+    await openInspector(page, `/inspector/${runId}`)
     await expect(page.getByTestId('inspector-reflection')).toContainText('text removed by account deletion')
     await expect(page.getByTestId('inspector-reflection')).not.toContainText('Jane Q. Public')
     await expect(page.getByTestId('inspector-evidence')).toContainText('quote removed by account deletion')
@@ -183,5 +192,31 @@ test.describe('the full validation loop (fixture adapter)', () => {
     await expect(page.getByTestId('inspector-steps')).toContainText('analysis text removed by account deletion')
     await expect(page.getByTestId('inspector-hypotheses')).toContainText('analysis text removed by account deletion')
     await expect(page.getByTestId('inspector-versions')).toBeVisible()
+  })
+
+  test('two students in two browser contexts never see each other (OD-10 D3)', async ({ page, browser }) => {
+    // Context A is the test's own page; context B simulates the second student.
+    const contextB = await browser.newContext()
+    const pageB = await contextB.newPage()
+
+    await consentAs(page, 'E2E Student One')
+    await consentAs(pageB, 'E2E Student Two')
+    // Each context runs its own loop under its own session.
+    await runBaseline(page, wrongLetter(baselineItem))
+    await runBaseline(pageB, wrongLetter(baselineItem))
+
+    const reflectionOne = await reflect(page, 'Student one writes a private reflection here.')
+    await reflect(pageB, 'Student two writes a private reflection here.')
+
+    // The alias badge names each session on its own screen.
+    await expect(pageB.getByTestId('session-alias')).toContainText('E2E Student Two')
+
+    // Student two's context cannot open student one's analysis screen: a
+    // foreign reflection id is a 404, and the body carries no foreign text.
+    const foreignAnalysis = await pageB.request.get(`/analyze/${reflectionOne}`)
+    expect(foreignAnalysis.status()).toBe(404)
+    expect(await foreignAnalysis.text()).not.toContain('Student one writes a private reflection')
+
+    await contextB.close()
   })
 })

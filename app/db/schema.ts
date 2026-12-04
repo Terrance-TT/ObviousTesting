@@ -21,6 +21,18 @@ export const users = sqliteTable('users', {
   createdAt: text('created_at').notNull(),
 })
 
+export const sessions = sqliteTable('sessions', {
+  id: text('id').primaryKey(),
+  userId: text('user_id').notNull(),
+  /** The alias the student picked at consent, shown back to them in the loop. */
+  aliasDisplay: text('alias_display'),
+  /** Null while the alias is live; after deletion only ciphertext remains. */
+  aliasEncrypted: text('alias_encrypted'),
+  createdAt: text('created_at').notNull(),
+  lastSeenAt: text('last_seen_at'),
+  revokedAt: text('revoked_at'),
+})
+
 export const items = sqliteTable('items', {
   itemId: text('item_id').primaryKey(),
   pairId: text('pair_id').notNull(),
@@ -44,6 +56,9 @@ export const items = sqliteTable('items', {
 export const attempts = sqliteTable('attempts', {
   id: text('id').primaryKey(),
   userId: text('user_id').notNull(),
+  /** The consenting session that made this attempt — the attribution root
+   * for shared-link pilots. Null only on rows predating OD-10. */
+  sessionId: text('session_id'),
   itemId: text('item_id').notNull(),
   selected: text('selected'),
   startedAt: text('started_at').notNull(),
@@ -136,6 +151,7 @@ export const outcomes = sqliteTable('outcomes', {
 })
 
 export type UserRow = typeof users.$inferSelect
+export type SessionRow = typeof sessions.$inferSelect
 export type ItemRow = typeof items.$inferSelect
 export type AttemptRow = typeof attempts.$inferSelect
 export type ReflectionRow = typeof reflections.$inferSelect

@@ -13,6 +13,7 @@ import {
   outcomes,
   probeTurns,
   reflections,
+  sessions,
   users,
 } from '../app/db/schema'
 import { freshStore } from './helpers'
@@ -43,6 +44,9 @@ function seedBaseline(): { userId: string; itemId: string; attemptId: string; re
   db.insert(users)
     .values({ id: 'u1', alias: 'Ada', ageBand: '18-plus', consentVersion: '2026-12-01', consentGrantedAt: '2026-12-01T00:00:00Z', createdAt: '2026-12-01T00:00:00Z' })
     .run()
+  db.insert(sessions)
+    .values({ id: 's1', userId: 'u1', aliasDisplay: 'Ada', createdAt: '2026-12-01T00:00:00Z' })
+    .run()
   db.insert(items)
     .values({
       itemId: 'B01', pairId: 'PAIR-VOICE-STANCE-1', boundaryTested: 'OP-VOICE vs OP-STANCE',
@@ -52,7 +56,7 @@ function seedBaseline(): { userId: string; itemId: string; attemptId: string; re
     })
     .run()
   db.insert(attempts)
-    .values({ id: 'a1', userId: 'u1', itemId: 'B01', selected: 'A', startedAt: '2026-12-02T00:00:00Z', answeredAt: '2026-12-02T00:01:00Z', isCorrect: 1 })
+    .values({ id: 'a1', userId: 'u1', sessionId: 's1', itemId: 'B01', selected: 'A', startedAt: '2026-12-02T00:00:00Z', answeredAt: '2026-12-02T00:01:00Z', isCorrect: 1 })
     .run()
   db.insert(reflections)
     .values({ id: 'r1', attemptId: 'a1', text: 'why', elicitedAt: '2026-12-02T00:01:05Z', answerExposure: 'SEEN', feedbackExposure: 'NOT_SEEN', instructionExposure: 'NOT_COLLECTED' })
@@ -77,10 +81,18 @@ describe('operational schema', () => {
     seedRun(ids.reflectionId)
 
     expect(db.select().from(users).all().length).toBe(1)
+    expect(db.select().from(sessions).all().length).toBe(1)
     expect(db.select().from(items).all().length).toBe(1)
     expect(db.select().from(attempts).all().length).toBe(1)
     expect(db.select().from(reflections).all().length).toBe(1)
     expect(db.select().from(analysisRuns).all().length).toBe(1)
+
+    // The OD-10 attribution edge: the attempt carries its session.
+    const attempt = db.select().from(attempts).where(eq(attempts.id, 'a1')).get()
+    expect(attempt?.sessionId).toBe('s1')
+    const session = db.select().from(sessions).where(eq(sessions.id, 's1')).get()
+    expect(session?.userId).toBe('u1')
+    expect(session?.aliasDisplay).toBe('Ada')
 
     db.insert(probeTurns)
       .values({ id: 'p1', runId: 'run1', probeId: 'PRB-03', templateUsed: 'primary', exactQuestion: 'q?', exactResponse: 'resp', responseState: 'captured', targetHypotheses: '["CAUSE-UNSTABLE-DIRECTION-MODEL"]', supportsHypothesis: 'CAUSE-UNSTABLE-DIRECTION-MODEL', exposure: 'SEEN', askedAt: '2026-12-02T00:03:00Z', respondedAt: '2026-12-02T00:03:10Z' })
@@ -118,8 +130,30 @@ describe('operational schema', () => {
   it('rejects an answered attempt whose is_correct is missing', () => {
     seedBaseline()
     expect(() =>
-      sqlite.exec("INSERT INTO attempts (id, user_id, item_id, started_at, answered_at) VALUES ('a2','u1','B01','2026-12-02T00:00:00Z','2026-12-02T00:01:00Z')"),
+      sqlite.exec("INSERT INTO attempts (id, user_id, session_id, item_id, started_at, answered_at) VALUES ('a2','u1','s1','B01','2026-12-02T00:00:00Z','2026-12-02T00:01:00Z')"),
     ).toThrow()
+  })
+
+  it('holds at most one initial complete run per reflection (OD-10 D4)', () => {
+    const ids = seedBaseline()
+    seedRun(ids.reflectionId)
+    expect(() => seedRun(ids.reflectionId, { id: 'run-dup' })).toThrow(/UNIQUE constraint failed: analysis_runs.input_id/)
+  })
+
+  it('allows superseding complete runs and failed runs alongside the initial run', () => {
+    const ids = seedBaseline()
+    seedRun(ids.reflectionId)
+    expect(() => seedRun(ids.reflectionId, { id: 'run-retry', supersedesRunId: 'run1' })).not.toThrow()
+    expect(() => seedRun(ids.reflectionId, { id: 'run-failed', status: 'failed', error: 'x' })).not.toThrow()
+  })
+
+  it('holds at most one feedback row per run (OD-10 D4)', () => {
+    const ids = seedBaseline()
+    seedRun(ids.reflectionId)
+    db.insert(feedbackShown).values({ id: 'f1', runId: 'run1', text: 'shown', deliveredAt: '2026-12-02T00:02:30Z', provisional: 1 }).run()
+    expect(() =>
+      db.insert(feedbackShown).values({ id: 'f2', runId: 'run1', text: 'again', deliveredAt: '2026-12-02T00:02:31Z', provisional: 1 }).run(),
+    ).toThrow(/UNIQUE constraint failed: feedback_shown.run_id/)
   })
 
   it('requires a captured probe response to carry the verbatim text', () => {

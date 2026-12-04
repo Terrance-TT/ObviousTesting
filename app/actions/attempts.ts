@@ -12,9 +12,17 @@ import { nowIso } from '../db/clock'
 import { attempts, items, type ItemRow } from '../db/schema'
 import { canDisplay, optionLetters, parseOptions } from '../db/items'
 
-export async function startAttempt(input: { userId: string; itemId: string }): Promise<string> {
+export interface StartAttemptInput {
+  userId: string
+  /** The consenting session this attempt belongs to (OD-10 D2: the attribution root). */
+  sessionId: string
+  itemId: string
+}
+
+export async function startAttempt(input: StartAttemptInput): Promise<string> {
   forbidClientTimestamps(input, 'startAttempt')
   const userId = expectString(input.userId, 'userId')
+  const sessionId = expectString(input.sessionId, 'sessionId')
   const itemId = expectString(input.itemId, 'itemId')
   const db = getDb()
 
@@ -27,19 +35,25 @@ export async function startAttempt(input: { userId: string; itemId: string }): P
   }
 
   const id = randomUUID()
-  db.insert(attempts).values({ id, userId, itemId, startedAt: nowIso() }).run()
+  db.insert(attempts).values({ id, userId, sessionId, itemId, startedAt: nowIso() }).run()
   return id
 }
 
-export async function answerAttempt(input: { attemptId: string; selected: string }): Promise<void> {
+export async function answerAttempt(input: { attemptId: string; selected: string; userId: string }): Promise<void> {
   forbidClientTimestamps(input, 'answerAttempt')
   const attemptId = expectString(input.attemptId, 'attemptId')
   const selected = expectString(input.selected, 'selected')
+  const userId = expectString(input.userId, 'userId')
   const db = getDb()
 
   const attempt = db.select().from(attempts).where(eq(attempts.id, attemptId)).get()
   if (!attempt) {
     throw new ActionError(`Unknown attempt "${attemptId}"`)
+  }
+  // Ownership precedes state checks: a foreign student must learn nothing
+  // about the attempt's state, including whether it was already answered.
+  if (attempt.userId !== userId) {
+    throw new ActionError(`Attempt "${attemptId}" does not belong to this student`)
   }
   if (attempt.answeredAt !== null) {
     throw new ActionError(`Attempt "${attemptId}" is already answered`)

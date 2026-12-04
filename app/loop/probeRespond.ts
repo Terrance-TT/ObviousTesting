@@ -18,10 +18,12 @@ import { recordProbeTurn } from '../actions/probes'
 import { getDb } from '../db/client'
 import { analysisRuns, reflections } from '../db/schema'
 import { getRelease } from '../db/items'
-import { runDraftFromRow } from './queries'
+import { runDraftFromRow, getRunOwnerUserId } from './queries'
 
 export interface RespondToProbeInput {
   runId: string
+  /** The acting student — the probe turn can only land on their own run. */
+  userId: string
   probeId: string
   exactQuestion: string
   skipped: boolean
@@ -33,12 +35,16 @@ export interface RespondToProbeInput {
 
 export async function respondToProbe(input: RespondToProbeInput): Promise<string> {
   const runId = expectString(input.runId, 'runId')
+  const userId = expectString(input.userId, 'userId')
   const probeId = expectString(input.probeId, 'probeId')
   const exactQuestion = expectString(input.exactQuestion, 'exactQuestion')
   const db = getDb()
   const runRow = db.select().from(analysisRuns).where(eq(analysisRuns.id, runId)).get()
   if (!runRow) {
     throw new ActionError(`Unknown run "${runId}"`)
+  }
+  if (getRunOwnerUserId(runId) !== userId) {
+    throw new ActionError(`Run "${runId}" does not belong to this student`)
   }
 
   const run = runDraftFromRow(runRow)

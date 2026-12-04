@@ -3,14 +3,18 @@
  * only, every number labeled provisional. Nothing causal is claimed.
  */
 import { notFound } from 'next/navigation'
-import { getAttempt, getItem, getOutcome } from '../../loop/queries'
+import { requireOwnedOutcome, requireSession } from '../../loop/guards'
+import { getAttempt, getItem } from '../../loop/queries'
 import { OutcomeSummary } from '../../components/OutcomeSummary'
+import SessionBadge from '../../components/SessionBadge'
 
 export const dynamic = 'force-dynamic'
 
 export default async function Outcome({ params }: { params: Promise<{ outcomeId: string }> }) {
+  const session = await requireSession()
   const { outcomeId } = await params
-  const outcome = getOutcome(outcomeId)
+  // A foreign outcome id is a mistyped URL: 404, never a peek (D3).
+  const outcome = requireOwnedOutcome(outcomeId, session.userId)
   if (!outcome) {
     notFound()
   }
@@ -19,6 +23,7 @@ export default async function Outcome({ params }: { params: Promise<{ outcomeId:
 
   return (
     <main className="mx-auto max-w-content p-8">
+      <SessionBadge />
       <h1 className="text-2xl font-semibold">Your practice summary</h1>
       <div className="mt-6">
         <OutcomeSummary

@@ -13,14 +13,20 @@ import { nowIso } from '../db/clock'
 import { attempts, items, outcomes } from '../db/schema'
 import type { AttemptRow, ItemRow } from '../db/schema'
 
-export async function recordOutcome(input: { baselineAttemptId: string; freshAttemptId: string }): Promise<string> {
+export async function recordOutcome(input: { baselineAttemptId: string; freshAttemptId: string; userId: string }): Promise<string> {
   forbidClientTimestamps(input, 'recordOutcome')
   const baselineAttemptId = expectString(input.baselineAttemptId, 'baselineAttemptId')
   const freshAttemptId = expectString(input.freshAttemptId, 'freshAttemptId')
+  const userId = expectString(input.userId, 'userId')
   const db = getDb()
 
   const baseline = loadAnsweredAttempt(db, baselineAttemptId)
   const fresh = loadAnsweredAttempt(db, freshAttemptId)
+  // The outcome pair belongs to one student: both attempts must be theirs,
+  // not just a matched pair across two students' records.
+  if (baseline.userId !== userId || fresh.userId !== userId) {
+    throw new ActionError(`Outcome refused: the baseline and fresh attempts must both belong to this student`)
+  }
   const baselineItem = loadItem(db, baseline.itemId)
   const freshItem = loadItem(db, fresh.itemId)
   if (baselineItem.pairId !== freshItem.pairId) {

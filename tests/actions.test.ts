@@ -18,7 +18,7 @@ import { decryptAfterDeletion } from '../app/db/crypto'
 import { EVIDENCE_QUOTE_REDACTED, RUN_FREE_TEXT_REDACTED } from '../app/analysis/redactEvidenceSpans'
 import type { RunDraft } from '../app/analysis/types'
 import type { OrbitDatabase } from '../app/db/client'
-import { freshStore } from './helpers'
+import { freshStore, seedStudent } from './helpers'
 import type { Database } from 'better-sqlite3'
 
 let sqlite: Database
@@ -30,19 +30,20 @@ afterEach(() => {
   sqlite?.close()
 })
 
-/** Seeds: user, items, baseline attempt on B01 answered wrong, reflection. */
-async function seedLoop(): Promise<{ userId: string; attemptId: string; reflectionId: string }> {
-  const userId = await createUser({ alias: 'Student A', ageBand: '18-plus', consentVersion: 'v1' })
+/** Seeds: user, session, items, baseline attempt on B01 answered wrong, reflection. */
+async function seedLoop(): Promise<{ userId: string; sessionId: string; attemptId: string; reflectionId: string }> {
+  const { userId, sessionId } = await seedStudent('Student A')
   const release = getRelease()
   loadItemsIntoStore(release)
-  const attemptId = await startAttempt({ userId, itemId: 'B01' })
-  await answerAttempt({ attemptId, selected: 'B' }) // wrong pick → two live hypotheses
+  const attemptId = await startAttempt({ userId, sessionId, itemId: 'B01' })
+  await answerAttempt({ attemptId, selected: 'B', userId }) // wrong pick → two live hypotheses
   const reflectionId = await submitReflection({
     attemptId,
+    userId,
     text: 'I picked B because Patel accepts the benefit.',
     exposures: { answer: 'SEEN', feedback: 'NOT_SEEN', instruction: 'NOT_APPLICABLE' },
   })
-  return { userId, attemptId, reflectionId }
+  return { userId, sessionId, attemptId, reflectionId }
 }
 
 describe('server actions — timestamps from the server clock only', () => {
@@ -67,9 +68,9 @@ describe('server actions — timestamps from the server clock only', () => {
     sqlite = opened.sqlite
     db = opened.db
     restoreClock = pinClock(() => new Date('2026-12-02T12:00:00Z'))
-    const userId = await createUser({ alias: 'S', ageBand: '18-plus', consentVersion: 'v1' })
+    const { userId, sessionId } = await seedStudent('S')
     loadItemsIntoStore(getRelease())
-    const attemptId = await startAttempt({ userId, itemId: 'B01' })
+    const attemptId = await startAttempt({ userId, sessionId, itemId: 'B01' })
 
     await expect(
       answerAttempt({ attemptId, selected: 'A', answeredAt: '1999-01-01T00:00:00Z' } as never),
@@ -89,7 +90,7 @@ describe('the full loop over the seed pair', () => {
     const stamp = (): Date => new Date(Date.UTC(2026, 11, 2, 12, 0, t++))
     restoreClock = pinClock(stamp)
 
-    const { userId, attemptId, reflectionId } = await seedLoop()
+    const { userId, sessionId, attemptId, reflectionId } = await seedLoop()
 
     // Run the analysis; the wrong pick gates a probe. The fixture adapter is
     // pinned explicitly: these tests are deterministic and must not depend on
@@ -103,7 +104,7 @@ describe('the full loop over the seed pair', () => {
     expect(hypotheses.filter((h) => h.status === 'live').length).toBe(2)
 
     // Feedback stored verbatim, provisional.
-    const feedbackId = await recordFeedbackShown({ runId })
+    const feedbackId = await recordFeedbackShown({ runId, userId })
     const shown = db.select().from(feedbackShown).where(eq(feedbackShown.id, feedbackId)).get()
     expect(shown?.provisional).toBe(1)
     expect(shown?.text).toContain('provisional')
@@ -125,9 +126,9 @@ describe('the full loop over the seed pair', () => {
     expect(probe?.supportsHypothesis).toBe('CAUSE-UNSTABLE-DIRECTION-MODEL')
 
     // Fresh item from the same pair, then the outcome.
-    const freshAttemptId = await startAttempt({ userId, itemId: 'B02' })
-    await answerAttempt({ attemptId: freshAttemptId, selected: 'C' })
-    const outcomeId = await recordOutcome({ baselineAttemptId: attemptId, freshAttemptId })
+    const freshAttemptId = await startAttempt({ userId, sessionId, itemId: 'B02' })
+    await answerAttempt({ attemptId: freshAttemptId, selected: 'C', userId })
+    const outcomeId = await recordOutcome({ baselineAttemptId: attemptId, freshAttemptId, userId })
     const outcome = db.select().from(outcomes).where(eq(outcomes.id, outcomeId)).get()
     expect(outcome?.pairId).toBe('PAIR-VOICE-STANCE-1')
     expect(outcome?.baselineCorrect).toBe(0)
@@ -141,14 +142,14 @@ describe('the full loop over the seed pair', () => {
     db = opened.db
     restoreClock = pinClock(() => new Date(Date.UTC(2026, 11, 2, 12, 0, 0)))
 
-    const userId = await createUser({ alias: 'S', ageBand: '18-plus', consentVersion: 'v1' })
+    const { userId, sessionId } = await seedStudent('S')
     loadItemsIntoStore(getRelease())
-    const baselineId = await startAttempt({ userId, itemId: 'B01' })
-    await answerAttempt({ attemptId: baselineId, selected: 'A' })
-    const foreignId = await startAttempt({ userId, itemId: 'B03' }) // different pair
-    await answerAttempt({ attemptId: foreignId, selected: 'B' })
+    const baselineId = await startAttempt({ userId, sessionId, itemId: 'B01' })
+    await answerAttempt({ attemptId: baselineId, selected: 'A', userId })
+    const foreignId = await startAttempt({ userId, sessionId, itemId: 'B03' }) // different pair
+    await answerAttempt({ attemptId: foreignId, selected: 'B', userId })
 
-    await expect(recordOutcome({ baselineAttemptId: baselineId, freshAttemptId: foreignId })).rejects.toThrow(
+    await expect(recordOutcome({ baselineAttemptId: baselineId, freshAttemptId: foreignId, userId })).rejects.toThrow(
       /Matched-pair violation/,
     )
   })
@@ -189,9 +190,9 @@ describe('deletion path', () => {
     let t = 0
     restoreClock = pinClock(() => new Date(Date.UTC(2026, 11, 2, 12, 0, t++)))
 
-    const { userId, attemptId, reflectionId } = await seedLoop()
+    const { userId, sessionId, attemptId, reflectionId } = await seedLoop()
     const runId = await runAnalysis({ reflectionId, adapter: new FixtureAnalysisAdapter() })
-    await recordFeedbackShown({ runId })
+    await recordFeedbackShown({ runId, userId })
     await recordProbeTurn({
       runId,
       probeId: 'PRB-02',
@@ -202,9 +203,9 @@ describe('deletion path', () => {
       targetHypotheses: ['CAUSE-TRANSIENT-EXECUTION-SLIP'],
       exposure: 'SEEN',
     })
-    const freshId = await startAttempt({ userId, itemId: 'B02' })
-    await answerAttempt({ attemptId: freshId, selected: 'C' })
-    await recordOutcome({ baselineAttemptId: attemptId, freshAttemptId: freshId })
+    const freshId = await startAttempt({ userId, sessionId, itemId: 'B02' })
+    await answerAttempt({ attemptId: freshId, selected: 'C', userId })
+    await recordOutcome({ baselineAttemptId: attemptId, freshAttemptId: freshId, userId })
 
     await deleteAccount({ userId })
 
@@ -213,8 +214,8 @@ describe('deletion path', () => {
     expect(user?.alias).toBeNull()
     expect(user?.aliasEncrypted).toBeTruthy()
     expect(decryptAfterDeletion(user?.aliasEncrypted ?? '')).toBe('Student A')
-    // Consent record retained.
-    expect(user?.consentVersion).toBe('v1')
+    // Consent record retained (the seed's version stamp).
+    expect(user?.consentVersion).toBe('test-v1')
     expect(user?.consentGrantedAt).toBe('2026-12-02T12:00:00.000Z')
 
     const reflection = db.select().from(reflections).get()
@@ -279,7 +280,7 @@ describe('deletion path', () => {
         judgeProbeSupport: async () => null,
       },
     })
-    await recordFeedbackShown({ runId })
+    await recordFeedbackShown({ runId, userId })
 
     await deleteAccount({ userId })
 
@@ -433,9 +434,10 @@ describe('probe support attribution (OD-6 D2)', () => {
 describe('app-judged probe support (OD-7)', () => {
   const CAPTURED_RESPONSE = 'I think I had the direction of the relationship backwards.'
 
-  async function seedRunWithProbeGate(): Promise<string> {
-    const { reflectionId } = await seedLoop()
-    return runAnalysis({ reflectionId, adapter: new FixtureAnalysisAdapter() })
+  async function seedRunWithProbeGate(): Promise<{ runId: string; userId: string }> {
+    const { userId, reflectionId } = await seedLoop()
+    const runId = await runAnalysis({ reflectionId, adapter: new FixtureAnalysisAdapter() })
+    return { runId, userId }
   }
 
   it('derives the target set server-side from the run and stores the adapter-judged support', async () => {
@@ -444,11 +446,12 @@ describe('app-judged probe support (OD-7)', () => {
     db = opened.db
     restoreClock = pinClock(() => new Date(Date.UTC(2026, 11, 2, 12, 0, 0)))
 
-    const runId = await seedRunWithProbeGate()
+    const { runId, userId } = await seedRunWithProbeGate()
     const runBefore = db.select().from(analysisRuns).where(eq(analysisRuns.id, runId)).get()
 
     const turnId = await respondToProbe({
       runId,
+      userId,
       probeId: 'PRB-03',
       exactQuestion: 'Which explanation fits?',
       skipped: false,
@@ -476,9 +479,10 @@ describe('app-judged probe support (OD-7)', () => {
     db = opened.db
     restoreClock = pinClock(() => new Date(Date.UTC(2026, 11, 2, 12, 0, 0)))
 
-    const runId = await seedRunWithProbeGate()
+    const { runId, userId } = await seedRunWithProbeGate()
     const turnId = await respondToProbe({
       runId,
+      userId,
       probeId: 'PRB-03',
       exactQuestion: 'Which explanation fits?',
       skipped: false,
@@ -505,10 +509,11 @@ describe('app-judged probe support (OD-7)', () => {
     db = opened.db
     restoreClock = pinClock(() => new Date(Date.UTC(2026, 11, 2, 12, 0, 0)))
 
-    const runId = await seedRunWithProbeGate()
+    const { runId, userId } = await seedRunWithProbeGate()
     let judged = false
     const turnId = await respondToProbe({
       runId,
+      userId,
       probeId: 'PRB-03',
       exactQuestion: 'Which explanation fits?',
       skipped: true,
@@ -540,6 +545,7 @@ describe('app-judged probe support (OD-7)', () => {
     const runId = await runAnalysis({ reflectionId, adapter: new FixtureAnalysisAdapter() })
     const turnId = await respondToProbe({
       runId,
+      userId,
       probeId: 'PRB-03',
       exactQuestion: 'Which explanation fits?',
       skipped: false,

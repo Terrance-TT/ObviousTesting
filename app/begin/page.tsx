@@ -3,25 +3,22 @@
  * item of the pair is served deterministically (first displayable item in
  * stored order); its partner is the fresh item later in the loop.
  */
-import { redirect } from 'next/navigation'
 import { eq } from 'drizzle-orm'
 import { startPairAction } from '../loop/actions'
-import { getSessionUserId } from '../loop/session'
+import { requireSession } from '../loop/guards'
 import { getDb } from '../db/client'
 import { canDisplay, getRelease } from '../db/items'
 import { items } from '../db/schema'
 import { getUserAttemptedItemIds } from '../loop/queries'
+import SessionBadge from '../components/SessionBadge'
 
 export const dynamic = 'force-dynamic'
 
 export default async function Begin() {
-  const userId = await getSessionUserId()
-  if (!userId) {
-    redirect('/consent')
-  }
+  const session = await requireSession()
 
   const release = getRelease()
-  const attemptedItemIds = new Set(getUserAttemptedItemIds(userId))
+  const attemptedItemIds = new Set(getUserAttemptedItemIds(session.userId))
   const store = getDb()
 
   // One card per pair in the release; a pair is marked done when the student
@@ -44,6 +41,7 @@ export default async function Begin() {
 
   return (
     <main className="mx-auto max-w-content p-8">
+      <SessionBadge />
       <h1 className="text-2xl font-semibold">Pick a practice pair</h1>
       <p className="mt-2 text-sm text-stone-600">
         Each pair is two matched questions on the same skill. You will do the first now and its partner after the

@@ -3,14 +3,14 @@
  * throughout — the first participants are Adam and friends, not a panel.
  */
 import { deleteDataAction } from './loop/actions'
-import { getSessionUserId } from './loop/session'
+import { getLiveSession } from './loop/session'
 import { getRelease } from './db/items'
 
 export const dynamic = 'force-dynamic'
 
 export default async function Home({ searchParams }: { searchParams: Promise<{ deleted?: string }> }) {
   const { deleted } = await searchParams
-  const userId = await getSessionUserId()
+  const session = await getLiveSession()
   const release = getRelease()
 
   return (
@@ -36,11 +36,11 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ d
           matched pairs are ready. Each loop takes a few minutes.
         </p>
         <a
-          href={userId ? '/begin' : '/consent'}
+          href={session ? '/begin' : '/consent'}
           data-testid="begin-link"
           className="mt-4 inline-block rounded-md bg-accent px-4 py-2 text-sm font-medium text-white hover:opacity-90"
         >
-          {userId ? 'Continue to the questions' : 'Read the consent note and begin'}
+          {session ? 'Continue to the questions' : 'Read the consent note and begin'}
         </a>
       </section>
 
@@ -48,10 +48,10 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ d
         <h2 className="font-medium">Your data</h2>
         <p className="mt-2 text-sm text-stone-600">
           We store a nickname, your answers, your written reasoning, and the feedback shown to you. That is all. You can
-          have it deleted at any time — identifiers and written text are removed, while anonymous analysis records and the
-          fact of your consent stay so the research stays honest.
+          have it deleted at any time — identifiers (including this device&apos;s session identifier) and written text are
+          removed, while anonymous analysis records and the fact of your consent stay so the research stays honest.
         </p>
-        {userId ? (
+        {session ? (
           <form action={deleteDataAction} className="mt-4">
             <button
               type="submit"

@@ -8,20 +8,21 @@
 import { notFound } from 'next/navigation'
 import { shouldProbe } from '../../analysis/shouldProbe'
 import { probeRespondAction, startFreshAction } from '../../loop/actions'
+import { requireOwnedRun, requireSession } from '../../loop/guards'
 import { getFeedbackShown, getRunById, getItem, itemOptions, runDraftFromRow, getRunBaselineAttempt } from '../../loop/queries'
 import { getRelease } from '../../db/items'
 import { selectProbeTemplate, renderProbeQuestion, fillSlots } from '../../loop/probeRender'
 import { FeedbackCard } from '../../components/FeedbackCard'
 import { ProbeCard } from '../../components/ProbeCard'
+import SessionBadge from '../../components/SessionBadge'
 
 export const dynamic = 'force-dynamic'
 
 export default async function Feedback({ params }: { params: Promise<{ runId: string }> }) {
+  const session = await requireSession()
   const { runId } = await params
-  const runRow = getRunById(runId)
-  if (!runRow) {
-    notFound()
-  }
+  // A foreign run id is a mistyped URL: 404, never a peek (D3).
+  const runRow = requireOwnedRun(runId, session.userId)
 
   const shown = getFeedbackShown(runId)
   if (!shown) {
@@ -35,6 +36,7 @@ export default async function Feedback({ params }: { params: Promise<{ runId: st
   if (!gate) {
     return (
       <main className="mx-auto max-w-content p-8">
+        <SessionBadge />
         <FeedbackCard text={shown.text} />
         <form action={startFreshAction} className="mt-4">
           <input type="hidden" name="runId" value={runId} />
@@ -59,6 +61,7 @@ export default async function Feedback({ params }: { params: Promise<{ runId: st
 
   return (
     <main className="mx-auto max-w-content p-8">
+      <SessionBadge />
       <FeedbackCard text={shown.text} />
       <form action={probeRespondAction} className="mt-6">
         <input type="hidden" name="runId" value={runId} />
