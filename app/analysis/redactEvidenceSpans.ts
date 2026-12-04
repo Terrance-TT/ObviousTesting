@@ -40,7 +40,10 @@ export function redactHypothesesJson(hypothesesJson: string): string {
   return JSON.stringify(hypotheses.map((h) => ({ ...h, decisionIfSupported: RUN_FREE_TEXT_REDACTED })))
 }
 
-/** Pure: redacts the generated feedback prose; null stays null (failed runs carry no feedback). */
+/** Pure: redacts the generated feedback prose; null stays null (failed runs carry no feedback).
+ * OD-12: breakdown is redacted explicitly, all four sub-fields — the spread below preserves
+ * unknown fields, so a breakdown added to the shape without being named here would survive
+ * deletion carrying verbatim reflection quotes and passage citations (the PR #5/#8 leak class). */
 export function redactFeedbackJson(feedbackJson: string | null): string | null {
   if (feedbackJson === null) {
     return null
@@ -51,6 +54,14 @@ export function redactFeedbackJson(feedbackJson: string | null): string | null {
     acknowledgement: RUN_FREE_TEXT_REDACTED,
     repair: RUN_FREE_TEXT_REDACTED,
     transfer: RUN_FREE_TEXT_REDACTED,
+    breakdown: feedback.breakdown
+      ? {
+          location: RUN_FREE_TEXT_REDACTED,
+          why: RUN_FREE_TEXT_REDACTED,
+          reflectionQuote: EVIDENCE_QUOTE_REDACTED,
+          passageCitation: RUN_FREE_TEXT_REDACTED,
+        }
+      : null,
   })
 }
 

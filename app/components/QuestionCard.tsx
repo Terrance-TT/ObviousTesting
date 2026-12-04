@@ -13,6 +13,10 @@ export interface QuestionCardProps {
   /** Render radio inputs for answering (omitted on preview screens). */
   answerFieldName?: string
   namePrefix?: string
+  /** OD-12 read-only mode: mark this letter as the student's selection (no radios). */
+  selectedLetter?: string
+  /** Prefix for option testids (e.g. "item-context" → item-context-option-A). Default is the answer screen's option-*. */
+  testIdPrefix?: string
   provenance: {
     itemVersion: string
     rightsStatus: string
@@ -20,7 +24,7 @@ export interface QuestionCardProps {
   }
 }
 
-export function QuestionCard({ stem, stimulus, options, answerFieldName, namePrefix = 'q', provenance }: QuestionCardProps) {
+export function QuestionCard({ stem, stimulus, options, answerFieldName, namePrefix = 'q', selectedLetter, testIdPrefix = '', provenance }: QuestionCardProps) {
   return (
     <article className="rounded-lg border border-stone-200 bg-white p-6" data-testid="question-card">
       <p className="text-sm leading-relaxed text-stone-700" data-testid="question-stimulus">
@@ -33,6 +37,27 @@ export function QuestionCard({ stem, stimulus, options, answerFieldName, namePre
         {options.map((option, index) => {
           const letter = String.fromCharCode(65 + index)
           const id = `${namePrefix}-option-${letter}`
+          const isInteractive = answerFieldName !== undefined
+          const isSelected = letter === selectedLetter
+          const optionTestId = `${testIdPrefix}option-${letter}`
+          if (!isInteractive) {
+            // Read-only reference (OD-12): no inputs; the student's selection is marked.
+            return (
+              <div
+                key={letter}
+                data-testid={optionTestId}
+                data-selected={isSelected || undefined}
+                className={`flex items-start gap-3 rounded-md border p-3 text-sm ${
+                  isSelected ? 'border-accent bg-accent/5' : 'border-stone-200'
+                }`}
+              >
+                <span>
+                  <span className="font-medium">{letter}.</span> {option}
+                </span>
+                {isSelected && <span className="ml-auto text-xs font-medium text-accent">Your answer</span>}
+              </div>
+            )
+          }
           return (
             <label
               key={letter}
@@ -46,7 +71,7 @@ export function QuestionCard({ stem, stimulus, options, answerFieldName, namePre
                 value={letter}
                 required
                 className="mt-0.5 accent-[#0f766e]"
-                data-testid={`option-${letter}`}
+                data-testid={optionTestId}
               />
               <span>
                 <span className="font-medium">{letter}.</span> {option}

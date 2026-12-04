@@ -89,6 +89,18 @@ test.describe('the full validation loop (fixture adapter)', () => {
     await expect(page.getByTestId('provisional-badge').first()).toBeVisible()
     const feedbackAsShown = await page.getByTestId('feedback-text').innerText()
 
+    // OD-12: a collapsed question reference sits below the feedback card, with
+    // the student's selection marked once it is opened.
+    const itemContext = page.getByTestId('item-context')
+    await expect(itemContext).toBeVisible()
+    await expect(itemContext).not.toHaveAttribute('open')
+    await expect(itemContext.getByTestId('question-stimulus')).toBeHidden()
+    const selectedContextOption = itemContext.locator('[data-testid^="item-context-option-"][data-selected]')
+    await expect(selectedContextOption).toHaveCount(1)
+    await itemContext.locator('summary').click()
+    await expect(itemContext.getByTestId('question-stimulus')).toBeVisible()
+    await expect(selectedContextOption).toContainText('Your answer')
+
     // Two live hypotheses with different next actions → the probe shows.
     await expect(page.getByTestId('probe-card')).toBeVisible()
     const probeQuestion = await page.getByTestId('probe-question').innerText()
@@ -116,7 +128,7 @@ test.describe('the full validation loop (fixture adapter)', () => {
     // The inspector shows the same facts the student saw.
     await openInspector(page, `/inspector/${runId}`)
     await expect(page.getByTestId('inspector-model')).toContainText('fixture-deterministic-v1')
-    await expect(page.getByTestId('inspector-prompt')).toContainText('fixture-1.0.0')
+    await expect(page.getByTestId('inspector-prompt')).toContainText('fixture-1.1.0')
     await expect(page.getByTestId('inspector-release')).toContainText('1.1.0')
     await expect(page.getByTestId('inspector-evidence')).toBeVisible()
     const probeTurn = page.getByTestId('probe-turn')
@@ -156,6 +168,9 @@ test.describe('the full validation loop (fixture adapter)', () => {
     await page.getByTestId('show-feedback').click()
     await expect(page.getByTestId('feedback-card')).toBeVisible()
     await expect(page.getByTestId('probe-card')).toHaveCount(0) // one live hypothesis: no probe
+    // OD-12: the collapsed reference renders on the no-probe branch too.
+    await expect(page.getByTestId('item-context')).toBeVisible()
+    await expect(page.getByTestId('item-context').locator('[data-testid^="item-context-option-"][data-selected]')).toHaveCount(1)
     // The no-probe branch goes straight into the fresh attempt — no interstitial.
     await page.getByTestId('continue-to-fresh').click()
     await expect(page.getByTestId('question-card')).toBeVisible()

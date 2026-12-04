@@ -268,7 +268,19 @@ describe('deletion path', () => {
         { causeId: 'CAUSE-UNSTABLE-DIRECTION-MODEL', status: 'live', evidenceSpanIds: ['span-1'], decisionIfSupported: 'Probe why the student thinks Patel accepts the benefit.' },
         { causeId: 'CAUSE-TRANSIENT-EXECUTION-SLIP', status: 'live', evidenceSpanIds: ['span-1'], decisionIfSupported: 'Run the relation probe first.' },
       ],
-      feedback: { acknowledgement: 'You reasoned: I picked B because Patel accepts the benefit.', repair: 'Re-read which speaker accepts the benefit.', transfer: 'Watch for the same on the fresh item.' },
+      feedback: {
+        acknowledgement: 'You reasoned: I picked B because Patel accepts the benefit.',
+        repair: 'Re-read which speaker accepts the benefit.',
+        transfer: 'Watch for the same on the fresh item.',
+        // OD-12: the breakdown carries the student's words and the passage verbatim —
+        // exactly the content deletion must not leave behind.
+        breakdown: {
+          location: 'You accepted the Patel attribution without checking it.',
+          why: 'The keyed answer turns on who accepts the benefit.',
+          reflectionQuote: 'Patel accepts the benefit',
+          passageCitation: 'passage wording quoted verbatim from the stimulus',
+        },
+      },
       scopeLimit: 'Could not verify why Patel accepts the benefit.',
       observedErr: null,
       error: null,
@@ -302,10 +314,21 @@ describe('deletion path', () => {
       expect(h.status).toBe('live')
       expect(['CAUSE-UNSTABLE-DIRECTION-MODEL', 'CAUSE-TRANSIENT-EXECUTION-SLIP']).toContain(h.causeId)
     }
-    const feedback = JSON.parse(runRow?.feedback ?? 'null') as { acknowledgement: string; repair: string; transfer: string }
+    const feedback = JSON.parse(runRow?.feedback ?? 'null') as {
+      acknowledgement: string
+      repair: string
+      transfer: string
+      breakdown: { location: string; why: string; reflectionQuote: string; passageCitation: string } | null
+    }
     expect(feedback.acknowledgement).toBe(RUN_FREE_TEXT_REDACTED)
     expect(feedback.repair).toBe(RUN_FREE_TEXT_REDACTED)
     expect(feedback.transfer).toBe(RUN_FREE_TEXT_REDACTED)
+    // OD-12: every breakdown sub-field is redacted — the student's words, the passage
+    // citation, and the generated prose. Structure stays, so the field remains queryable.
+    expect(feedback.breakdown?.location).toBe(RUN_FREE_TEXT_REDACTED)
+    expect(feedback.breakdown?.why).toBe(RUN_FREE_TEXT_REDACTED)
+    expect(feedback.breakdown?.reflectionQuote).toBe(EVIDENCE_QUOTE_REDACTED)
+    expect(feedback.breakdown?.passageCitation).toBe(RUN_FREE_TEXT_REDACTED)
     expect(runRow?.scopeLimit).toBe(RUN_FREE_TEXT_REDACTED)
     const shown = db.select().from(feedbackShown).get()
     expect(shown?.text).toBe(RUN_FREE_TEXT_REDACTED)

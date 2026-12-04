@@ -8,6 +8,7 @@ import {
   kimiApiKeyFromEnv,
   kimiTimeoutMsFromEnv,
   parseModelDraft,
+  normalizeForQuoteMatch,
   parseProbeJudgment,
   probeJudgeSystemPrompt,
   probeJudgeUserPrompt,
@@ -79,6 +80,12 @@ function validModelContent(): string {
       acknowledgement: 'You tracked who claimed what.',
       repair: 'Recheck the attribution.',
       transfer: 'Try the paired item.',
+      breakdown: {
+        location: 'You took the second speaker’s agreement as unconditional.',
+        why: 'The keyed answer turns on the attribution, which your selection does not carry.',
+        reflectionQuote: 'the second speaker accepts the benefit',
+        passageCitation: 'stimulus',
+      },
     },
     scopeLimit: 'Reflection was brief.',
   })
@@ -307,6 +314,29 @@ describe('KimiAnalysisAdapter — mocked HTTP contract', () => {
       expect(prompt).toContain(cause.id)
     }
   })
+
+  it('the system prompt defines the breakdown with quote discipline and length limits (OD-12)', () => {
+    const system = systemPrompt()
+    expect(system).toContain('"breakdown"')
+    expect(system).toContain('reflectionQuote')
+    expect(system).toContain('passageCitation')
+    // Verbatim-quote discipline for both quote fields.
+    expect(system).toContain('exact substring of the reflection')
+    expect(system).toContain('exact substring of the passage')
+    // Merge + length-limit rules.
+    expect(system).toContain('Merge "what to repair"')
+    expect(system).toContain('2–3 sentences')
+  })
+
+  it('the user prompt grounds the model in the passage and the option texts (OD-12)', () => {
+    const prompt = userPrompt(input())
+    expect(prompt).toContain('PASSAGE (verbatim):')
+    expect(prompt).toContain('stimulus')
+    expect(prompt).toContain('ANSWER CHOICES:')
+    expect(prompt).toContain('A. a')
+    expect(prompt).toContain('B. b')
+    expect(prompt).toContain('D. d')
+  })
 })
 
 describe('parseModelDraft — direct validation', () => {
@@ -320,6 +350,63 @@ describe('parseModelDraft — direct validation', () => {
   it('throws on a missing required field', () => {
     const bad = JSON.stringify(JSON.parse(validModelContent()), (key, value) => (key === 'basis' ? undefined : value))
     expect(() => parseModelDraft(bad, input(), 'kimi-x')).toThrow(/basis/)
+  })
+})
+
+describe('feedback.breakdown — verified quotes, drop-and-replace (OD-12)', () => {
+  it('keeps quotes that verify as substrings of their sources', () => {
+    const draft = parseModelDraft(validModelContent(), input(), 'kimi-x')
+    expect(draft.status).toBe('complete')
+    expect(draft.feedback?.breakdown?.reflectionQuote).toBe('the second speaker accepts the benefit')
+    expect(draft.feedback?.breakdown?.passageCitation).toBe('stimulus')
+  })
+
+  it('accepts a legacy draft without breakdown (absent → null, run still complete)', () => {
+    const content = JSON.stringify(JSON.parse(validModelContent()), (key, value) => (key === 'breakdown' ? undefined : value))
+    const draft = parseModelDraft(content, input(), 'kimi-x')
+    expect(draft.status).toBe('complete')
+    expect(draft.feedback?.breakdown).toBeNull()
+  })
+
+  it('accepts an explicit breakdown: null as the insufficient-evidence outcome', () => {
+    const content = validModelContent().replace(/"breakdown":\{[^}]*\}/, '"breakdown": null')
+    const draft = parseModelDraft(content, input(), 'kimi-x')
+    expect(draft.status).toBe('complete')
+    expect(draft.feedback?.breakdown).toBeNull()
+  })
+
+  it('drops an unverified reflectionQuote to null and keeps the prose, without failing the run', () => {
+    // A quote that is not a substring of the reflection — the drop-and-replace path.
+    const content = validModelContent().replace(
+      '"reflectionQuote":"the second speaker accepts the benefit"',
+      '"reflectionQuote":"I compared the two speakers carefully"',
+    )
+    const draft = parseModelDraft(content, input(), 'kimi-x')
+    expect(draft.status).toBe('complete')
+    expect(draft.feedback?.breakdown?.reflectionQuote).toBeNull()
+    expect(draft.feedback?.breakdown?.location).toContain('unconditional')
+    expect(draft.feedback?.breakdown?.passageCitation).toBe('stimulus')
+  })
+
+  it('drops an unverified passageCitation to null and keeps the prose, without failing the run', () => {
+    const content = validModelContent().replace(
+      '"passageCitation":"stimulus"',
+      '"passageCitation":"The program demonstrably raised achievement."',
+    )
+    const draft = parseModelDraft(content, input(), 'kimi-x')
+    expect(draft.status).toBe('complete')
+    expect(draft.feedback?.breakdown?.passageCitation).toBeNull()
+    expect(draft.feedback?.breakdown?.reflectionQuote).toBe('the second speaker accepts the benefit')
+  })
+
+  it('still rejects a malformed breakdown shape (missing location) — shape violations are not quotes', () => {
+    const content = JSON.stringify(JSON.parse(validModelContent()), (key, value) => (key === 'location' ? undefined : value))
+    expect(() => parseModelDraft(content, input(), 'kimi-x')).toThrow(/breakdown\.location/)
+  })
+
+  it('normalizes case and whitespace for quote matching', () => {
+    expect(normalizeForQuoteMatch('The   Second\nSpeaker ACCEPTS')).toBe('the second speaker accepts')
+    expect(normalizeForQuoteMatch('  trimmed  ')).toBe('trimmed')
   })
 })
 
@@ -404,7 +491,7 @@ describe('probe judgment (OD-7)', () => {
 
   it('pins the judgment prompt version constants — separate from run analysis', () => {
     expect(KIMI_PROBE_PROMPT_VERSION).toBe('kimi-probe-judgment-1.1.1')
-    expect(KIMI_PROMPT_VERSION).toBe('kimi-analysis-1.1.0')
+    expect(KIMI_PROMPT_VERSION).toBe('kimi-analysis-1.2.0')
   })
 
   it('the judgment prompt carries the OD-9 hedge rule and out-of-set rule with calibration examples', () => {

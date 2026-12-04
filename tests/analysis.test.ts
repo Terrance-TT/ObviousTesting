@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { shouldProbe } from '../app/analysis/shouldProbe'
 import { composeFeedbackText } from '../app/analysis/composeFeedback'
 import { FixtureAnalysisAdapter, FIXTURE_PROBE_JUDGMENT_VERSION, fixtureProbeJudgment } from '../app/analysis/fixture'
-import type { HypothesisDraft, RunDraft, ProbeJudgmentInput } from '../app/analysis/types'
+import type { HypothesisDraft, RunDraft, ProbeJudgmentInput, AnalyzeInput } from '../app/analysis/types'
 import { getRelease } from '../app/db/items'
 import type { TaxonomyRelease } from '../src/export/types'
 
@@ -221,5 +221,112 @@ describe('composeFeedbackText', () => {
     })
     expect(text.indexOf('You tracked both speakers.')).toBeLessThan(text.indexOf('Recheck the attribution.'))
     expect(text).toContain('provisional')
+  })
+
+  it('renders the breakdown between got-right and repair, with quotes when present (OD-12)', () => {
+    const text = composeFeedbackText({
+      acknowledgement: 'You tracked both speakers.',
+      repair: 'Recheck the attribution.',
+      transfer: 'Try the paired item.',
+      breakdown: {
+        location: 'You took the agreement as unconditional.',
+        why: 'The keyed answer turns on the attribution.',
+        reflectionQuote: 'I picked B.',
+        passageCitation: 'the second speaker',
+      },
+    })
+    const order = [
+      'You tracked both speakers.',
+      'started to break down',
+      'Why it fails',
+      'You wrote',
+      'The passage',
+      'Recheck the attribution.',
+      'Carry this forward',
+      'provisional',
+    ].map((needle) => text.indexOf(needle))
+    expect(order.every((index) => index >= 0)).toBe(true)
+    expect([...order].sort((a, b) => a - b)).toEqual(order)
+    expect(text).toContain('provisional')
+  })
+
+  it('renders an unverified breakdown unknown-safe: prose stays, quotes drop out', () => {
+    const text = composeFeedbackText({
+      acknowledgement: 'You tracked both speakers.',
+      repair: 'Recheck the attribution.',
+      transfer: 'Try the paired item.',
+      breakdown: {
+        location: 'You took the agreement as unconditional.',
+        why: 'The keyed answer turns on the attribution.',
+        reflectionQuote: null,
+        passageCitation: null,
+      },
+    })
+    expect(text).toContain('You took the agreement as unconditional.')
+    expect(text).not.toContain('You wrote:')
+    expect(text).not.toContain('The passage:')
+    expect(text).toContain('provisional')
+  })
+
+  it('always carries the provisional disclaimer, breakdown or not', () => {
+    const withBreakdown = composeFeedbackText({
+      acknowledgement: 'a',
+      repair: 'r',
+      transfer: 't',
+      breakdown: { location: 'l', why: 'w', reflectionQuote: null, passageCitation: null },
+    })
+    const legacy = composeFeedbackText({ acknowledgement: 'a', repair: 'r', transfer: 't' })
+    expect(withBreakdown).toContain('provisional')
+    expect(legacy).toContain('provisional')
+  })
+})
+
+describe('fixture adapter — breakdown reference case (OD-12)', () => {
+  const release: TaxonomyRelease = getRelease()
+
+  function input(letter: string, isCorrect: boolean, releaseOverride?: TaxonomyRelease): AnalyzeInput {
+    return {
+      reflectionText: 'I picked B because the second speaker accepts the benefit.',
+      item: {
+        itemId: 'B01',
+        pairId: 'PAIR-VOICE-STANCE-1',
+        boundaryTested: 'OP-VOICE vs OP-STANCE',
+        stem: 'stem',
+        stimulus: 'The second speaker credits exercise for the benefit the first speaker describes.',
+        options: '["a","b","c","d"]',
+        answerKey: 'A',
+        focusOption: 'B',
+        rightsStatus: 'research-original',
+        rightsStatusVerbatim: 'verbatim',
+        contentSha256: 'hash',
+        itemVersion: '0.3.0',
+        codingVersion: '0.1',
+        provisionality: 'original-unvalidated',
+        releaseVersion: '1.0.0',
+      },
+      selected: letter,
+      isCorrect,
+      release: releaseOverride ?? release,
+      probeTemplates: release.probeTemplates,
+    }
+  }
+
+  it('emits a breakdown with verified quotes on a wrong pick', async () => {
+    const draft = await new FixtureAnalysisAdapter().analyze(input('B', false))
+    const breakdown = draft.feedback?.breakdown
+    expect(breakdown).not.toBeNull()
+    // Verified by construction: each quote is a verbatim substring of its source.
+    expect(input('B', false).reflectionText).toContain(breakdown!.reflectionQuote ?? '')
+    expect(input('B', false).item.stimulus).toContain(breakdown!.passageCitation ?? '')
+  })
+
+  it('emits no breakdown for a correct pick (nothing diverged)', async () => {
+    const draft = await new FixtureAnalysisAdapter().analyze(input('A', true))
+    expect(draft.feedback?.breakdown).toBeNull()
+  })
+
+  it('pins the fixture prompt version at 1.1.0 (shape changed with OD-12)', async () => {
+    const draft = await new FixtureAnalysisAdapter().analyze(input('B', false))
+    expect(draft.promptVersion).toBe('fixture-1.1.0')
   })
 })

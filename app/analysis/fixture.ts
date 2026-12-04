@@ -11,10 +11,10 @@
  * The observed ERR comes from this adapter's own deterministic option→ERR
  * mapping (the release carries no option→ERR mapping of its own — OD-6 D1).
  */
-import type { AnalysisAdapter, AnalyzeInput, RunDraft, ObservedErrDraft, ProbeJudgmentInput, ProbeJudgmentResult } from './types'
+import type { AnalysisAdapter, AnalyzeInput, RunDraft, ObservedErrDraft, FeedbackBreakdown, ProbeJudgmentInput, ProbeJudgmentResult } from './types'
 
 const MODEL_ID = 'fixture-deterministic-v1'
-const PROMPT_VERSION = 'fixture-1.0.0'
+const PROMPT_VERSION = 'fixture-1.1.0'
 /** The probe judgment has its own version constant — bumping it is a human act, like PROMPT_VERSION.
  * OD-9 added the hedge-cue rule below, changing the judgment the fixture computes. */
 export const FIXTURE_PROBE_JUDGMENT_VERSION = 'fixture-probe-1.1.1'
@@ -36,6 +36,8 @@ export class FixtureAnalysisAdapter implements AnalysisAdapter {
         acknowledgedReasoning: 'Your reasoning matched the item’s key distinction before the correction.',
         repair: 'Nothing to repair here — your reading of the two positions was sound.',
         transfer: 'On the fresh item, watch for the same voice-versus-stance distinction.',
+        // A correct pick has no divergence point to name — the section skips in compose.
+        breakdown: null,
         observedErr: null,
       })
     }
@@ -53,6 +55,10 @@ export class FixtureAnalysisAdapter implements AnalysisAdapter {
         'Part of your reasoning was valid: you tracked who claimed what, even though the choice came out wrong.',
       repair: 'Re-read the stimulus and mark which speaker’s claim the wrong option actually describes.',
       transfer: 'On the fresh item, separate what each speaker accepts from what they attribute it to.',
+      breakdown: {
+        location: 'Your reasoning diverged when you took the second speaker’s agreement as unconditional.',
+        why: 'The keyed answer turns on what the second speaker attributes the benefit to, which the option you chose does not carry.',
+      },
       observedErr: fixtureObservedErr(input),
     })
   }
@@ -173,6 +179,8 @@ interface DraftOptions {
   acknowledgedReasoning: string
   repair: string
   transfer: string
+  /** Prose only — completeDraft fills the quotes from input, so they verify by construction. */
+  breakdown: { location: string; why: string } | null
   observedErr: ObservedErrDraft | null
 }
 
@@ -241,6 +249,7 @@ function completeDraft(input: AnalyzeInput, options: DraftOptions): RunDraft {
       acknowledgement: options.acknowledgedReasoning,
       repair: options.repair,
       transfer: options.transfer,
+      breakdown: fixtureBreakdown(input, options.breakdown),
     },
     scopeLimit: 'Fixture run: pre-computed for seed items, not model-generated.',
     error: null,
@@ -250,4 +259,18 @@ function completeDraft(input: AnalyzeInput, options: DraftOptions): RunDraft {
 function firstSentence(text: string): string {
   const sentenceEnd = text.search(/[.!?](\s|$)/)
   return sentenceEnd === -1 ? text : text.slice(0, sentenceEnd + 1)
+}
+
+/** OD-12: the fixture's deterministic breakdown. Both quotes come verbatim from
+ * their sources by construction (the existing first-sentence patterns), so fixture
+ * output always passes quote verification — the reference case for a verified breakdown. */
+function fixtureBreakdown(input: AnalyzeInput, prose: { location: string; why: string } | null): FeedbackBreakdown | null {
+  if (!prose) {
+    return null
+  }
+  return {
+    ...prose,
+    reflectionQuote: firstSentence(input.reflectionText),
+    passageCitation: firstSentence(input.item.stimulus),
+  }
 }
