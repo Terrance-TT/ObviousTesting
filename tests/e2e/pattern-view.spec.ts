@@ -7,9 +7,13 @@
  */
 import { expect, test } from '@playwright/test'
 
+// The researcher gate (OD-10 D5): e2e supplies the test passphrase from the
+// same env the web server runs with. The pattern pages themselves are unchanged.
+const INSPECTOR_KEY = process.env.ORBIT_INSPECTOR_KEY ?? 'e2e-inspector-passphrase'
+
 test.describe('the pattern inspector (demo data)', () => {
   test('lists the demo student and renders both layers with counts, badges, evidence and probe rate', async ({ page }) => {
-    await page.goto('/inspector/patterns')
+    await page.goto(`/inspector/patterns?key=${INSPECTOR_KEY}`)
     await expect(page.getByTestId('pattern-student-list')).toBeVisible()
     const demoLink = page.locator('[data-testid^="pattern-student-link-"]').first()
     await demoLink.click()
@@ -56,7 +60,7 @@ test.describe('the pattern inspector (demo data)', () => {
     await page.getByTestId('submit-reflection').click()
     await expect(page.getByTestId('analysis-summary')).toBeVisible({ timeout: 30_000 })
 
-    await page.goto('/inspector/patterns')
+    await page.goto(`/inspector/patterns?key=${INSPECTOR_KEY}`)
     await page.getByRole('link', { name: /E2E Pattern Empty/ }).click()
     await expect(page.getByTestId('patterns-empty')).toBeVisible()
   })

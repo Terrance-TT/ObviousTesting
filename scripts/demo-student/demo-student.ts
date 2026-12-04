@@ -16,7 +16,7 @@
  * items are loaded from the release file automatically if the store is empty)
  */
 import { eq } from 'drizzle-orm'
-import { createUser } from '../../app/actions/consent'
+import { createUser, createSession } from '../../app/actions/consent'
 import { startAttempt, answerAttempt } from '../../app/actions/attempts'
 import { submitReflection } from '../../app/actions/reflections'
 import { runAnalysis } from '../../app/actions/runs'
@@ -68,6 +68,7 @@ async function main(): Promise<void> {
   }
 
   const userId = await createUser({ alias: DEMO_ALIAS, ageBand: '18-plus', consentVersion: CONSENT_VERSION })
+  const sessionId = await createSession({ userId, aliasDisplay: DEMO_ALIAS })
 
   // Baseline item of the first LOOP_COUNT distinct displayable pairs — deterministic serving order.
   const baselines: ItemRow[] = []
@@ -97,17 +98,18 @@ async function main(): Promise<void> {
       throw new Error(`Pair ${storedItem.pairId} has no displayable partner for the fresh attempt`)
     }
 
-    const attemptId = await startAttempt({ userId, itemId: storedItem.itemId })
+    const attemptId = await startAttempt({ userId, sessionId, itemId: storedItem.itemId })
     // A wrong pick the fixture's option→ERR map classifies: never the item's own key.
     const wrongPick = storedItem.answerKey === WRONG_PICK_FALLBACK ? WRONG_PICK_ALTERNATE : WRONG_PICK_FALLBACK
-    await answerAttempt({ attemptId, selected: wrongPick })
+    await answerAttempt({ attemptId, selected: wrongPick, userId })
     const reflectionId = await submitReflection({
       attemptId,
+      userId,
       text: REFLECTIONS[index] ?? REFLECTIONS[0]!,
       exposures: { answer: 'SEEN', feedback: 'NOT_SEEN', instruction: 'NOT_SEEN' },
     })
     const runId = await runAnalysis({ reflectionId })
-    await recordFeedbackShown({ runId })
+    await recordFeedbackShown({ runId, userId })
 
     const run = getRunRow(runId)
     const draft = runDraftFromRow(run)
@@ -122,6 +124,7 @@ async function main(): Promise<void> {
     const skipped = index >= PROBE_RESPONSES.length
     await respondToProbe({
       runId,
+      userId,
       probeId: template.probeId,
       exactQuestion: renderProbeQuestion(template, {
         itemStimulus: storedItem.stimulus,
@@ -132,9 +135,9 @@ async function main(): Promise<void> {
       ...(skipped ? {} : { exactResponse: PROBE_RESPONSES[index] }),
     })
 
-    const freshAttemptId = await startAttempt({ userId, itemId: partner.itemId })
-    await answerAttempt({ attemptId: freshAttemptId, selected: partner.answerKey })
-    await recordOutcome({ baselineAttemptId: attemptId, freshAttemptId })
+    const freshAttemptId = await startAttempt({ userId, sessionId, itemId: partner.itemId })
+    await answerAttempt({ attemptId: freshAttemptId, selected: partner.answerKey, userId })
+    await recordOutcome({ baselineAttemptId: attemptId, freshAttemptId, userId })
   }
 
   console.log(`Demo student created (${userId}) across ${baselines.length} matched pairs.`)

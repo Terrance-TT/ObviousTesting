@@ -139,6 +139,19 @@ export function getChainForRun(run: AnalysisRunRow) {
   return { reflection, attempt, item }
 }
 
+/** The student whose attempt a run analyzed — the run chain's owner edge. */
+export function getRunOwnerUserId(runId: string): string | undefined {
+  const run = getRunById(runId)
+  if (!run) {
+    return undefined
+  }
+  const reflection = getDb().select().from(reflections).where(eq(reflections.id, run.inputId)).get()
+  if (!reflection) {
+    return undefined
+  }
+  return getDb().select().from(attempts).where(eq(attempts.id, reflection.attemptId)).get()?.userId
+}
+
 /** The baseline attempt a run analyzed. The fresh item must come from the same pair. */
 export function getRunBaselineAttempt(runId: string) {
   const run = getDb().select().from(analysisRuns).where(eq(analysisRuns.id, runId)).get()

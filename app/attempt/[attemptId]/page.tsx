@@ -6,8 +6,10 @@
  */
 import { notFound } from 'next/navigation'
 import { answerAction } from '../../loop/actions'
-import { getAttempt, getItem, itemOptions } from '../../loop/queries'
+import { requireOwnedAttempt, requireSession } from '../../loop/guards'
+import { getItem, itemOptions } from '../../loop/queries'
 import { QuestionCard } from '../../components/QuestionCard'
+import SessionBadge from '../../components/SessionBadge'
 
 export const dynamic = 'force-dynamic'
 
@@ -18,20 +20,23 @@ export default async function Attempt({
   params: Promise<{ attemptId: string }>
   searchParams: Promise<{ next?: string; baseline?: string }>
 }) {
+  const session = await requireSession()
   const { attemptId } = await params
   const { next = 'reflection', baseline = '' } = await searchParams
   if (next !== 'reflection' && next !== 'outcome') {
     notFound()
   }
 
-  const attempt = getAttempt(attemptId)
-  if (!attempt || attempt.answeredAt !== null) {
+  // A foreign attempt id is a mistyped URL: 404, never a peek (D3).
+  const attempt = requireOwnedAttempt(attemptId, session.userId)
+  if (attempt.answeredAt !== null) {
     notFound()
   }
   const item = getItem(attempt.itemId)
 
   return (
     <main className="mx-auto max-w-content p-8">
+      <SessionBadge />
       <h1 className="text-2xl font-semibold">{next === 'reflection' ? 'Your question' : 'A fresh question'}</h1>
       <p className="mt-2 text-sm text-stone-600">Pick the answer that seems best — there is no clock to beat.</p>
 

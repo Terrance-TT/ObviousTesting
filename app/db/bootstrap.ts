@@ -23,6 +23,16 @@ CREATE TABLE IF NOT EXISTS users (
   created_at TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS sessions (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users(id),
+  alias_display TEXT,
+  alias_encrypted TEXT,
+  created_at TEXT NOT NULL,
+  last_seen_at TEXT,
+  revoked_at TEXT
+);
+
 CREATE TABLE IF NOT EXISTS items (
   item_id TEXT PRIMARY KEY,
   pair_id TEXT NOT NULL,
@@ -44,6 +54,7 @@ CREATE TABLE IF NOT EXISTS items (
 CREATE TABLE IF NOT EXISTS attempts (
   id TEXT PRIMARY KEY,
   user_id TEXT NOT NULL REFERENCES users(id),
+  session_id TEXT REFERENCES sessions(id),
   item_id TEXT NOT NULL REFERENCES items(item_id),
   selected TEXT,
   started_at TEXT NOT NULL,
@@ -193,6 +204,7 @@ END;
  */
 const MIGRATED_COLUMNS: Array<{ table: string; name: string; ddl: string }> = [
   { table: 'analysis_runs', name: 'observed_err', ddl: 'TEXT' },
+  { table: 'attempts', name: 'session_id', ddl: 'TEXT REFERENCES sessions(id)' },
 ]
 
 function applyMigratedColumns(sqlite: Database.Database): void {
@@ -204,9 +216,53 @@ function applyMigratedColumns(sqlite: Database.Database): void {
   }
 }
 
+/**
+ * The concurrency indexes (OD-10 D4): exactly one complete run per reflection,
+ * and exactly one feedback delivery per run. Both are created after the data
+ * migration step so a pre-existing volume is brought up to the constraint
+ * rather than failing it: duplicate feedback deliveries collapse to their
+ * earliest row; duplicate complete runs cannot be reconciled here (runs are
+ * immutable and never deleted), so that case fails the boot with a named
+ * message instead of silently leaving the race open.
+ */
+function applyUniqueIndexes(sqlite: Database.Database): void {
+  const duplicatedRuns = sqlite
+    .prepare('SELECT run_id FROM feedback_shown GROUP BY run_id HAVING COUNT(*) > 1')
+    .all() as Array<{ run_id: string }>
+  for (const { run_id } of duplicatedRuns) {
+    sqlite
+      .prepare(
+        `DELETE FROM feedback_shown
+         WHERE run_id = ?
+           AND id NOT IN (SELECT id FROM feedback_shown WHERE run_id = ? ORDER BY delivered_at, id LIMIT 1)`,
+      )
+      .run(run_id, run_id)
+  }
+  if (duplicatedRuns.length > 0) {
+    console.warn(
+      `[bootstrap] feedback_shown: collapsed duplicate deliveries on ${duplicatedRuns.length} run(s) to the earliest row each`,
+    )
+  }
+  sqlite.exec('CREATE UNIQUE INDEX IF NOT EXISTS feedback_shown_one_per_run ON feedback_shown(run_id)')
+
+  try {
+    // OD-10 D4: at most one *initial* complete run per reflection. Superseding
+    // runs (retries) carry supersedes_run_id and stay outside the index — a
+    // retry chain legitimately holds several complete runs.
+    sqlite.exec(
+      "CREATE UNIQUE INDEX IF NOT EXISTS analysis_runs_one_complete_per_reflection ON analysis_runs(input_id) WHERE status = 'complete' AND supersedes_run_id IS NULL",
+    )
+  } catch {
+    throw new Error(
+      'analysis_runs holds more than one initial complete run for some reflection — reconcile the duplicates by hand; the one-run-per-reflection index cannot be created over them',
+    )
+  }
+}
+
 /** Applies the DDL to a connection. Safe to call more than once. */
 export function initializeSchema(sqlite: Database.Database): void {
   sqlite.pragma('foreign_keys = ON')
   sqlite.exec(SCHEMA_SQL)
   applyMigratedColumns(sqlite)
+  applyUniqueIndexes(sqlite)
 }

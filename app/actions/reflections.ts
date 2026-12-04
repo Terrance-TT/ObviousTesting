@@ -21,6 +21,8 @@ export interface ExposureFlags {
 
 export interface SubmitReflectionInput {
   attemptId: string
+  /** The reflecting student — verified against the attempt's owner (OD-10 D3). */
+  userId: string
   text: string
   exposures: ExposureFlags
 }
@@ -29,6 +31,7 @@ export async function submitReflection(input: SubmitReflectionInput): Promise<st
   forbidClientTimestamps(input, 'submitReflection')
   const attemptId = expectString(input.attemptId, 'attemptId')
   const text = expectString(input.text, 'text')
+  const userId = expectString(input.userId, 'userId')
   const answerExposure = expectEnum(input.exposures.answer, EXPOSURE_STATES, 'exposures.answer')
   const feedbackExposure = expectEnum(input.exposures.feedback, EXPOSURE_STATES, 'exposures.feedback')
   const instructionExposure = expectEnum(input.exposures.instruction, EXPOSURE_STATES, 'exposures.instruction')
@@ -37,6 +40,9 @@ export async function submitReflection(input: SubmitReflectionInput): Promise<st
   const attempt = db.select().from(attempts).where(eq(attempts.id, attemptId)).get()
   if (!attempt) {
     throw new ActionError(`Unknown attempt "${attemptId}"`)
+  }
+  if (attempt.userId !== userId) {
+    throw new ActionError(`Attempt "${attemptId}" does not belong to this student`)
   }
   if (attempt.answeredAt === null) {
     throw new ActionError(`Attempt "${attemptId}" is not answered yet; a reflection needs an answer first`)

@@ -6,9 +6,11 @@
  */
 import { notFound } from 'next/navigation'
 import { retryRunAction, deliverFeedbackAction } from '../../loop/actions'
-import { getLatestRunForReflection, getReflection, getRunById, runDraftFromRow } from '../../loop/queries'
+import { requireOwnedReflection, requireOwnedRun, requireSession } from '../../loop/guards'
+import { getLatestRunForReflection, getRunById, runDraftFromRow } from '../../loop/queries'
 import { getRelease } from '../../db/items'
 import { ProvisionalBadge } from '../../components/ProvisionalBadge'
+import SessionBadge from '../../components/SessionBadge'
 import { AutoRun } from './AutoRun'
 
 export const dynamic = 'force-dynamic'
@@ -20,14 +22,15 @@ export default async function Analyze({
   params: Promise<{ reflectionId: string }>
   searchParams: Promise<{ run?: string }>
 }) {
+  const session = await requireSession()
   const { reflectionId } = await params
   const { run: runParam } = await searchParams
-  if (!getReflection(reflectionId)) {
-    notFound()
-  }
+  // A foreign reflection id is a mistyped URL: 404, never a peek (D3).
+  requireOwnedReflection(reflectionId, session.userId)
 
   // A run id in the URL addresses one run (a retry's replacement, say);
   // otherwise the reflection's latest run, or AutoRun to mint the first.
+  // Either way the run must belong to this student (D3).
   const runRow = runParam ? getRunById(runParam) : (getLatestRunForReflection(reflectionId) ?? undefined)
   if (!runRow) {
     if (runParam) {
@@ -35,11 +38,13 @@ export default async function Analyze({
     }
     return (
       <main className="mx-auto max-w-content p-8">
+        <SessionBadge />
         <h1 className="text-2xl font-semibold">Analyzing</h1>
         <AutoRun reflectionId={reflectionId} />
       </main>
     )
   }
+  requireOwnedRun(runRow.id, session.userId)
 
   const run = runDraftFromRow(runRow)
   const releaseVersion = getRelease().release
@@ -47,6 +52,7 @@ export default async function Analyze({
   if (run.status === 'failed') {
     return (
       <main className="mx-auto max-w-content p-8">
+        <SessionBadge />
         <h1 className="text-2xl font-semibold">The analysis did not finish</h1>
         <p className="mt-3 text-sm text-stone-700" data-testid="run-failure">
           Something went wrong while interpreting your reflection. Nothing was overwritten — the failed attempt is kept
@@ -73,6 +79,7 @@ export default async function Analyze({
   const liveCount = run.hypotheses.filter((h) => h.status === 'live').length
   return (
     <main className="mx-auto max-w-content p-8">
+      <SessionBadge />
       <h1 className="text-2xl font-semibold">Analysis ready</h1>
       <div className="mt-6 rounded-lg border border-stone-200 bg-white p-6 text-sm text-stone-700" data-testid="analysis-summary">
         <div className="flex items-center gap-2">

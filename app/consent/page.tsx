@@ -1,10 +1,13 @@
 /**
  * Consent, in plain language: what is stored, that feedback is provisional,
  * and how to delete. Consent version and timestamp are recorded with the user
- * row by the consent action, using the server clock.
+ * row by the consent action, using the server clock. The consent URL is the
+ * shareable pilot link: a visitor with a live session resumes; everyone else
+ * consents fresh (OD-10).
  */
-import { consentAction } from '../loop/actions'
+import { consentAction, switchStudentAction } from '../loop/actions'
 import { CONSENT_VERSION } from '../loop/constants'
+import { getLiveSession } from '../loop/session'
 import { AGE_BANDS } from '../db/enums'
 
 export const dynamic = 'force-dynamic'
@@ -15,7 +18,42 @@ const AGE_BAND_LABELS: Record<(typeof AGE_BANDS)[number], string> = {
   '18-plus': '18 or older',
 }
 
-export default function Consent() {
+export default async function Consent() {
+  const session = await getLiveSession()
+
+  if (session) {
+    return (
+      <main className="mx-auto max-w-content p-8">
+        <h1 className="text-2xl font-semibold">Welcome back</h1>
+        <p className="mt-4 text-sm text-stone-700">
+          This device already has a session for <span className="font-medium">{session.aliasDisplay}</span>.
+        </p>
+        <div className="mt-6 flex gap-4">
+          <a
+            href="/begin"
+            data-testid="continue-as-alias"
+            className="rounded-md bg-accent px-4 py-2 text-sm font-medium text-white hover:opacity-90"
+          >
+            Continue as {session.aliasDisplay}
+          </a>
+          <form action={switchStudentAction}>
+            <button
+              type="submit"
+              data-testid="different-student"
+              className="rounded-md border border-stone-300 px-4 py-2 text-sm font-medium text-stone-700 hover:bg-stone-50"
+            >
+              I&apos;m a different student
+            </button>
+          </form>
+        </div>
+        <p className="mt-6 text-xs text-stone-500">
+          &ldquo;A different student&rdquo; starts a fresh consent for a new session. The previous session stays on
+          this device&apos;s record; only one is active in the browser at a time.
+        </p>
+      </main>
+    )
+  }
+
   return (
     <main className="mx-auto max-w-content p-8">
       <h1 className="text-2xl font-semibold">Before you begin</h1>
@@ -28,8 +66,8 @@ export default function Consent() {
         </p>
         <p className="mt-3">
           <span className="font-medium">What we store:</span> a nickname you pick, your answers, your written reasoning,
-          any extra question answer you give, and the feedback the study showed you. No accounts, no email, no cookies
-          beyond a session marker.
+          any extra question answer you give, and the feedback the study showed you. No accounts, no email — just a
+          random session identifier stored on this device, so your session lives in this browser.
         </p>
         <p className="mt-3">
           <span className="font-medium">The feedback is a research interpretation</span>, not a validated diagnosis. Treat
@@ -37,8 +75,9 @@ export default function Consent() {
         </p>
         <p className="mt-3">
           <span className="font-medium">Deleting your data:</span> ask on the home page, and your nickname and written
-          text are removed (kept only as unreadable cipher text). Anonymous analysis records and the record that you
-          consented — with its date — stay, so the research stays honest.
+          text are removed (kept only as unreadable cipher text), and the session identifier on this device is revoked so
+          it can never resolve again. Anonymous analysis records and the record that you consented — with its date —
+          stay, so the research stays honest.
         </p>
       </section>
 

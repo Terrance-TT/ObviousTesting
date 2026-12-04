@@ -5,17 +5,18 @@
  */
 import { notFound } from 'next/navigation'
 import { startFreshAction } from '../../loop/actions'
-import { getRunById, getRunBaselineAttempt, getItem, getPairPartner } from '../../loop/queries'
+import { requireOwnedRun, requireSession } from '../../loop/guards'
+import { getRunBaselineAttempt, getItem, getPairPartner } from '../../loop/queries'
 import { ProvisionalBadge } from '../../components/ProvisionalBadge'
+import SessionBadge from '../../components/SessionBadge'
 
 export const dynamic = 'force-dynamic'
 
 export default async function Fresh({ params }: { params: Promise<{ runId: string }> }) {
+  const session = await requireSession()
   const { runId } = await params
-  const runRow = getRunById(runId)
-  if (!runRow) {
-    notFound()
-  }
+  // A foreign run id is a mistyped URL: 404, never a peek (D3).
+  requireOwnedRun(runId, session.userId)
   const baseline = getRunBaselineAttempt(runId)
   const baselineItem = getItem(baseline.itemId)
   const partner = getPairPartner(baselineItem.itemId)
@@ -25,6 +26,7 @@ export default async function Fresh({ params }: { params: Promise<{ runId: strin
 
   return (
     <main className="mx-auto max-w-content p-8">
+      <SessionBadge />
       <h1 className="text-2xl font-semibold">One more question</h1>
       <p className="mt-2 text-sm text-stone-600">
         This one tests the same skill as the question you just practiced. Answer it on your own — then you will see a

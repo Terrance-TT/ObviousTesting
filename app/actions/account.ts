@@ -17,7 +17,7 @@ import { getDb } from '../db/client'
 import { nowIso } from '../db/clock'
 import { encryptForDeletion } from '../db/crypto'
 import { redactEvidenceSpansJson, redactFeedbackJson, redactHypothesesJson, redactScopeLimit, redactStepsJson, RUN_FREE_TEXT_REDACTED } from '../analysis/redactEvidenceSpans'
-import { analysisRuns, attempts, feedbackShown, probeTurns, reflections, users } from '../db/schema'
+import { analysisRuns, attempts, feedbackShown, probeTurns, reflections, sessions, users } from '../db/schema'
 
 export async function deleteAccount(input: { userId: string }): Promise<void> {
   forbidClientTimestamps(input, 'deleteAccount')
@@ -27,6 +27,23 @@ export async function deleteAccount(input: { userId: string }): Promise<void> {
   const user = db.select().from(users).where(eq(users.id, userId)).get()
   if (!user) {
     throw new ActionError(`Unknown user "${userId}"`)
+  }
+
+  // The session row carries the student's chosen display alias — an identifier
+  // like users.alias — so both get the deletion treatment here, BEFORE the
+  // already-deleted early return: a repeated deletion call must not leave a
+  // live session behind. The consent linkage (session → user) survives, like
+  // the consent record itself.
+  for (const session of db.select().from(sessions).where(eq(sessions.userId, userId)).all()) {
+    if (session.revokedAt === null) {
+      db.update(sessions).set({ revokedAt: nowIso() }).where(eq(sessions.id, session.id)).run()
+    }
+    if (session.aliasDisplay !== null) {
+      db.update(sessions)
+        .set({ aliasDisplay: null, aliasEncrypted: encryptForDeletion(session.aliasDisplay) })
+        .where(eq(sessions.id, session.id))
+        .run()
+    }
   }
 
   // Consent survives deletion by design: version and granted_at are the study's
