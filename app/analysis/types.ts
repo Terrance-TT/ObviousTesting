@@ -57,11 +57,25 @@ export interface ObservedErrDraft {
   evidenceSpanIds?: string[]
 }
 
+/** OD-12: where the student's reasoning began to diverge, with quotes verified against their sources. */
+export interface FeedbackBreakdown {
+  /** What the student was doing at the point of divergence. */
+  location: string
+  /** Why that step fails: why the keyed answer is right and the selection is wrong. */
+  why: string
+  /** Verbatim reflection quote, verified by substring match; null when unverified. */
+  reflectionQuote: string | null
+  /** Decisive passage wording, verified by substring match; null when unverified. */
+  passageCitation: string | null
+}
+
 /** Feedback content per TRACE_Feedback's shape: valid-reasoning acknowledgement first. */
 export interface FeedbackDraft {
   acknowledgement: string
   repair: string
   transfer: string
+  /** OD-12: where reasoning began to diverge; absent on legacy drafts. */
+  breakdown?: FeedbackBreakdown | null
 }
 
 export interface AnalyzeInput {

@@ -14,11 +14,12 @@
  * This adapter never throws: a validation or HTTP failure is returned as a
  * failed RunDraft, which the persistence layer records immutably.
  */
-import type { AnalysisAdapter, AnalyzeInput, RunDraft, EvidenceSpan, TraceStep, HypothesisDraft, FeedbackDraft, ObservedErrDraft, ProbeJudgmentInput, ProbeJudgmentResult } from './types'
+import type { AnalysisAdapter, AnalyzeInput, RunDraft, EvidenceSpan, TraceStep, HypothesisDraft, FeedbackDraft, FeedbackBreakdown, ObservedErrDraft, ProbeJudgmentInput, ProbeJudgmentResult } from './types'
 import type { HypothesisStatus } from '../db/enums'
+import { parseOptions } from '../db/items'
 
 /** Bumping this is a human act: it changes what like-for-like reruns compare against. */
-export const KIMI_PROMPT_VERSION = 'kimi-analysis-1.1.0'
+export const KIMI_PROMPT_VERSION = 'kimi-analysis-1.2.0'
 /** The probe-judgment prompt has its own version constant, separate from run analysis (OD-7). */
 export const KIMI_PROBE_PROMPT_VERSION = 'kimi-probe-judgment-1.1.1'
 /** Documented chat-completions model; overridable via KIMI_MODEL_ID. */
@@ -157,7 +158,7 @@ export function systemPrompt(): string {
     '  "steps": [{ "stepId": string, "description": string, "evidenceSpanIds": string[] }],',
     '  "hypotheses": [{ "causeId": string, "status": "live" | "eliminated", "evidenceSpanIds": string[], "decisionIfSupported": string }],',
     '  "observedErr": { "errId": string, "evidenceSpanIds": string[] } | null,',
-    '  "feedback": { "acknowledgement": string, "repair": string, "transfer": string },',
+    '  "feedback": { "acknowledgement": string, "repair": string, "transfer": string, "breakdown": { "location": string, "why": string, "reflectionQuote": string | null, "passageCitation": string | null } | null },',
     '  "scopeLimit": string | null',
     '}',
     '',
@@ -176,6 +177,17 @@ export function systemPrompt(): string {
     '  gate shows the student a discriminating probe only when the actions differ.',
     '- Feedback acknowledges valid reasoning BEFORE any correction; never claim the diagnosis is',
     '  validated; never claim the tutoring is proven to work.',
+    '- "breakdown" names WHERE the student\'s reasoning started to diverge. When naming the error, quote',
+    '  the student\'s own words verbatim in "reflectionQuote" — an exact substring of the reflection.',
+    '  When explaining why the keyed answer is right and the selection is wrong, cite the decisive',
+    '  passage wording verbatim in "passageCitation" — an exact substring of the passage. Either field',
+    '  is null when you cannot quote exactly; never paraphrase inside a quote field, and keep',
+    '  "location" and "why" phrased so they stand on their own when the quotes are null.',
+    '- Merge "what to repair" into "breakdown" when the two would restate each other; keep "repair"',
+    '  for the concrete corrected path only. When evidence is insufficient for a breakdown, use',
+    '  "breakdown": null rather than guessing.',
+    '- Length discipline: each feedback section is 2–3 sentences, and the whole feedback must read',
+    '  SHORTER than a three-paragraph essay. Be specific, not thorough.',
     '- "scopeLimit" states honestly what this analysis could not determine.',
   ].join('\n')
 }
@@ -191,6 +203,12 @@ export function userPrompt(input: AnalyzeInput): string {
     `ITEM (id ${input.item.itemId}, pair ${input.item.pairId}, boundary tested: ${input.item.boundaryTested}):`,
     input.item.stem,
     '',
+    'PASSAGE (verbatim):',
+    input.item.stimulus,
+    '',
+    'ANSWER CHOICES:',
+    ...optionLines(input.item),
+    '',
     `STUDENT SELECTED: ${input.selected} (correct answer: ${input.item.answerKey}; answer was ${input.isCorrect ? 'correct' : 'incorrect'})`,
     '',
     'STUDENT REFLECTION (verbatim):',
@@ -202,6 +220,49 @@ export function userPrompt(input: AnalyzeInput): string {
     'ERR CODEBOOK (the only allowed observed-error ids):',
     errs,
   ].join('\n')
+}
+
+/** Lettered option lines for the prompt, so the model can cite the option texts.
+ * Malformed stored options throw — the caller records that as a failed draft, never a silent accept. */
+function optionLines(item: AnalyzeInput['item']): string[] {
+  return parseOptions(item).map((option, index) => `${String.fromCharCode(65 + index)}. ${option}`)
+}
+
+/** Parse the optional feedback.breakdown. A null or absent field is the legitimate
+ * "insufficient evidence" outcome (the prompt asks for null rather than a guess);
+ * a present-but-malformed one is a shape violation and throws, like every other
+ * classification field. */
+function parseBreakdown(raw: unknown, input: AnalyzeInput): FeedbackBreakdown | null {
+  if (raw === null || raw === undefined) {
+    return null
+  }
+  const breakdown = raw as Record<string, unknown>
+  return {
+    location: expectString(breakdown.location, 'feedback.breakdown.location'),
+    why: expectString(breakdown.why, 'feedback.breakdown.why'),
+    reflectionQuote: verifyQuote(breakdown.reflectionQuote, input.reflectionText),
+    passageCitation: verifyQuote(breakdown.passageCitation, input.item.stimulus),
+  }
+}
+
+/** Case-fold and collapse whitespace, so a quote still verifies across case and
+ * line-wrapping differences between the model's output and the source text. */
+export function normalizeForQuoteMatch(text: string): string {
+  return text.toLowerCase().replace(/\s+/g, ' ').trim()
+}
+
+/** Drop-and-replace quote verification (OD-12) — a deliberate, commented exception
+ * to this file's reject-never-repair philosophy (see the invented-causeId throw above).
+ * Classification data stays reject-never-repair: a bad id corrupts research data, so it
+ * fails the whole draft. A presentation quote is different: failing the run would lose
+ * good feedback over a cosmetic citation, while an unverified quote must never masquerade
+ * as a citation — so it degrades to null and the surrounding prose reads unknown-safe. */
+function verifyQuote(value: unknown, source: string): string | null {
+  if (typeof value !== 'string' || value.trim() === '') {
+    return null
+  }
+  const normalized = normalizeForQuoteMatch(value)
+  return normalized !== '' && normalizeForQuoteMatch(source).includes(normalized) ? value : null
 }
 
 /** Parse and validate the model's JSON into a RunDraft. Throws on any shape violation —
@@ -283,6 +344,7 @@ export function parseModelDraft(content: string, input: AnalyzeInput, modelId: s
         acknowledgement: expectString(feedbackRaw.acknowledgement, 'feedback.acknowledgement'),
         repair: expectString(feedbackRaw.repair, 'feedback.repair'),
         transfer: expectString(feedbackRaw.transfer, 'feedback.transfer'),
+        breakdown: parseBreakdown(feedbackRaw.breakdown, input),
       }
     : null
 
