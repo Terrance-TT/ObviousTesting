@@ -17,7 +17,7 @@ const MODEL_ID = 'fixture-deterministic-v1'
 const PROMPT_VERSION = 'fixture-1.0.0'
 /** The probe judgment has its own version constant — bumping it is a human act, like PROMPT_VERSION.
  * OD-9 added the hedge-cue rule below, changing the judgment the fixture computes. */
-export const FIXTURE_PROBE_JUDGMENT_VERSION = 'fixture-probe-1.1.0'
+export const FIXTURE_PROBE_JUDGMENT_VERSION = 'fixture-probe-1.1.1'
 
 /** Next actions for the two live-hypothesis case — deliberately different, to gate the probe. */
 const RELATION_PROBE_ACTION = 'Run the relation probe to separate the two readings before any practice.'
@@ -92,6 +92,34 @@ const COMMITTED_REASONING_CUES = [
 ]
 
 /**
+ * Negated-aside markers (fixture-probe-1.1.1): a targeted keyword immediately
+ * preceded by one of these describes an absence inside reasoning whose claimed
+ * mechanism is something else ("…the rise itself was the demonstration — no
+ * comparison entered my answer"), not a committed self-attribution of that
+ * mistake. Mirrors the live prompt's MECHANISM-MATCH RULE. Deliberately
+ * narrow: "I never made the comparison" — a committed self-report of the
+ * mistake — is not an aside and still counts as support.
+ */
+const NEGATED_ASIDE_MARKERS = ['no ', 'not part of', 'absent from']
+
+/** True when the keyword occurrence at keywordIndex sits in a negated aside
+ * rather than a committed mention of the mistake. */
+function isNegatedAside(text: string, keywordIndex: number): boolean {
+  const window = text.slice(Math.max(0, keywordIndex - 12), keywordIndex)
+  return NEGATED_ASIDE_MARKERS.some((marker) => window.includes(marker))
+}
+
+/** True when at least one occurrence of the keyword lies outside a negated aside. */
+function hasCommittedOccurrence(text: string, keyword: string): boolean {
+  let index = text.indexOf(keyword)
+  while (index !== -1) {
+    if (!isNegatedAside(text, index)) return true
+    index = text.indexOf(keyword, index + 1)
+  }
+  return false
+}
+
+/**
  * The fixture's probe judgment: a designed deterministic rule, the judgment
  * analogue of the run-level branch on correctness. A response that names one
  * of the targeted explanations — by its cause id or a distinctive word from
@@ -104,6 +132,11 @@ const COMMITTED_REASONING_CUES = [
  * cause's vocabulary — topical keyword matching inside a hedge is not
  * support. Without this rule the fixture is itself a known-hedged
  * false-support generator (OD8-20 in the OD-8 fixture run).
+ *
+ * fixture-probe-1.1.1 negated-aside rule: a targeted keyword that appears
+ * only inside a negated aside (an absence note inside reasoning whose
+ * committed mechanism is a different, non-targeted cause — the OD9-29 shape)
+ * does not count as support; the response stays unresolved.
  */
 export function fixtureProbeJudgment(input: ProbeJudgmentInput): ProbeJudgmentResult {
   const text = input.verbatimResponse.trim().toLowerCase()
@@ -117,7 +150,7 @@ export function fixtureProbeJudgment(input: ProbeJudgmentInput): ProbeJudgmentRe
     return null
   }
   for (const target of input.targetHypotheses) {
-    if (judgmentKeywords(target).some((keyword) => text.includes(keyword))) {
+    if (judgmentKeywords(target).some((keyword) => hasCommittedOccurrence(text, keyword))) {
       return target.causeId
     }
   }
