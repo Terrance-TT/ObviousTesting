@@ -24,6 +24,21 @@ export const KIMI_PROBE_PROMPT_VERSION = 'kimi-probe-judgment-1.1.1'
 /** Documented chat-completions model; overridable via KIMI_MODEL_ID. */
 export const KIMI_DEFAULT_MODEL_ID = 'kimi-k2.6'
 const KIMI_DEFAULT_BASE_URL = 'https://api.moonshot.ai/v1'
+/** Default ceiling on one chat-completions call (OD-11): a hung provider call must not
+ * hold the server-action request open until a proxy cuts it. Overridable via KIMI_TIMEOUT_MS. */
+export const KIMI_DEFAULT_TIMEOUT_MS = 90_000
+
+/** KIMI_TIMEOUT_MS override, in milliseconds; null when unset (or logged and ignored when invalid). */
+export function kimiTimeoutMsFromEnv(env: Record<string, string | undefined> = process.env): number | null {
+  const raw = env.KIMI_TIMEOUT_MS
+  if (raw === undefined || raw.trim() === '') return null
+  const parsed = Number(raw)
+  if (!Number.isFinite(parsed) || parsed <= 0) {
+    console.warn(`[kimi] ignoring invalid KIMI_TIMEOUT_MS "${raw}" — using the default`)
+    return null
+  }
+  return parsed
+}
 
 /** Which env vars may carry the key — the project secret injects as SECRET_KIMI_API_KEY. */
 export function kimiApiKeyFromEnv(env: Record<string, string | undefined> = process.env): string | null {
@@ -35,6 +50,8 @@ export interface KimiAdapterOptions {
   apiKey: string
   modelId?: string
   baseUrl?: string
+  /** Per-call timeout in milliseconds; defaults to KIMI_TIMEOUT_MS or KIMI_DEFAULT_TIMEOUT_MS. */
+  timeoutMs?: number
   /** Test seam: the HTTP call, replaceable with a mock. Defaults to global fetch. */
   fetchImpl?: typeof fetch
 }
@@ -44,12 +61,14 @@ export class KimiAnalysisAdapter implements AnalysisAdapter {
   private readonly modelId: string
   private readonly baseUrl: string
   private readonly fetchImpl: typeof fetch
+  private readonly timeoutMs: number
 
   constructor(options: KimiAdapterOptions) {
     this.apiKey = options.apiKey
     this.modelId = options.modelId ?? process.env.KIMI_MODEL_ID ?? KIMI_DEFAULT_MODEL_ID
     this.baseUrl = (options.baseUrl ?? process.env.KIMI_BASE_URL ?? KIMI_DEFAULT_BASE_URL).replace(/\/$/, '')
     this.fetchImpl = options.fetchImpl ?? fetch
+    this.timeoutMs = options.timeoutMs ?? kimiTimeoutMsFromEnv() ?? KIMI_DEFAULT_TIMEOUT_MS
   }
 
   async analyze(input: AnalyzeInput): Promise<RunDraft> {
@@ -82,6 +101,10 @@ export class KimiAnalysisAdapter implements AnalysisAdapter {
 
   /** One chat-completions call over the fetchImpl seam; returns the message content. */
   private async chatCompletion(messages: Array<{ role: string; content: string }>): Promise<string> {
+    // AbortSignal.timeout bounds the call (OD-11): a hung provider connection ends
+    // in an AbortError here instead of holding the server-action request open until
+    // the proxy or network cuts it. analyze() and judgeProbeSupport() convert that
+    // into their existing never-throw failure shapes.
     const response = await this.fetchImpl(`${this.baseUrl}/chat/completions`, {
       method: 'POST',
       headers: {
@@ -95,6 +118,7 @@ export class KimiAnalysisAdapter implements AnalysisAdapter {
         // kimi-k2.6, 2026-12-02) accept only the default value and reject
         // any other with a 400 invalid_request_error.
       }),
+      signal: AbortSignal.timeout(this.timeoutMs),
     })
 
     if (!response.ok) {
