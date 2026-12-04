@@ -24,6 +24,12 @@ export default async function Inspector() {
       <p className="mt-2 text-xs text-stone-500" data-testid="inspector-counts">
         {runs.length} run{runs.length === 1 ? '' : 's'} · {probeCount} probe turn{probeCount === 1 ? '' : 's'}
       </p>
+      <p className="mt-2 text-xs">
+        <a href="/inspector/validation" className="text-stone-600 underline hover:text-accent" data-testid="validation-dashboard-link">
+          Validation dashboard →
+        </a>{' '}
+        <span className="text-stone-500">per-student evidence accumulation, time-to-recurrence, and the cohort rollup</span>
+      </p>
 
       <div className="mt-6 space-y-3" data-testid="run-list">
         {runs.map((run) => {
