@@ -93,14 +93,15 @@ export interface EvalSummary {
   perCause: CauseBreakdown[]
 }
 
-/** Printed alongside every summary — n is small and the caveat travels with the numbers. */
+/** Printed alongside every summary — n is small and the caveat travels with the numbers.
+ * Worded to survive set growth: it points at the printed case count instead of hardcoding a range. */
 export const SAMPLE_SIZE_CAVEAT =
-  'Sample-size caveat: this set is small (18-24 cases). Every rate above carries wide ' +
-  'uncertainty; per-cause cells may hold a single case. Treat all numbers as directional ' +
-  'signals for a follow-on larger evaluation, not as precise measurements.'
+  'Sample-size caveat: this labeled set is small — see "Cases run" above for the exact count. ' +
+  'Every rate carries wide uncertainty, and per-cause cells may hold only a few cases. Treat all numbers ' +
+  'as directional signals about judgment quality, not as precise measurements or validated diagnosis.'
 
-const MIN_CASES = 18
-const MAX_CASES = 24
+const MIN_CASES = 45
+const MAX_CASES = 64
 const MIN_UNRESOLVED = 4
 
 /** All live cause ids of the release, id -> student-facing label. */
@@ -138,8 +139,8 @@ export function validateCases(cases: unknown, release: TaxonomyRelease): string[
     const id = kase.caseId ?? `index ${index}`
     const whereId = `case ${id}`
 
-    if (kase.source !== 'authored for OD-8' && !/^workbook PROBE_Benchmark PB-\d+/.test(kase.source ?? '')) {
-      problems.push(`${whereId}: source must be "authored for OD-8" or a workbook PROBE_Benchmark reference (got "${kase.source}")`)
+    if (!/^authored for OD-\d+$/.test(kase.source ?? '') && !/^workbook PROBE_Benchmark PB-\d+/.test(kase.source ?? '')) {
+      problems.push(`${whereId}: source must be "authored for OD-<round>" or a workbook PROBE_Benchmark reference (got "${kase.source}")`)
     }
     if (kase.provisionality !== 'synthetic') {
       problems.push(`${whereId}: provisionality must be "synthetic" — no real student text may enter the set`)

@@ -13,7 +13,7 @@ import {
   userPrompt,
 } from '../app/analysis/kimi'
 import { resolveAnalysisAdapter } from '../app/analysis/resolve'
-import { FixtureAnalysisAdapter } from '../app/analysis/fixture'
+import { FixtureAnalysisAdapter, fixtureProbeJudgment } from '../app/analysis/fixture'
 import { shouldProbe } from '../app/analysis/shouldProbe'
 import { getRelease } from '../app/db/items'
 import type { AnalyzeInput, ProbeJudgmentInput } from '../app/analysis/types'
@@ -332,8 +332,25 @@ describe('probe judgment (OD-7)', () => {
   })
 
   it('pins the judgment prompt version constants — separate from run analysis', () => {
-    expect(KIMI_PROBE_PROMPT_VERSION).toBe('kimi-probe-judgment-1.0.0')
+    expect(KIMI_PROBE_PROMPT_VERSION).toBe('kimi-probe-judgment-1.1.0')
     expect(KIMI_PROMPT_VERSION).toBe('kimi-analysis-1.1.0')
+  })
+
+  it('the judgment prompt carries the OD-9 hedge rule and out-of-set rule with calibration examples', () => {
+    const system = probeJudgeSystemPrompt()
+    // Hedge rule: hedged/uncertain/speculative vocabulary is not support.
+    expect(system).toContain('HEDGE RULE')
+    expect(system).toContain('NOT support')
+    expect(system).toContain('committed, specific reasoning')
+    // Out-of-set rule: never nearest-match a non-targeted cause.
+    expect(system).toContain('OUT-OF-SET RULE')
+    expect(system).toContain('never map that argument onto the nearest')
+    // Calibration examples show both null-verdict patterns in-context.
+    expect(system).toContain('Calibration examples')
+    expect(system).toContain("I'm not sure")
+    const user = probeJudgeUserPrompt(probeInput())
+    expect(user).toContain('the list is exhaustive')
+    expect(user).toContain('resolves to null')
   })
 
   it('resolves an invented or out-of-set id to unresolved — rejected, never repaired or thrown', async () => {
@@ -392,6 +409,35 @@ describe('probe judgment (OD-7)', () => {
         parseProbeJudgment(JSON.stringify({ supportsHypothesis: 'CAUSE-MADE-UP' }), probeInput()),
       ).toThrow(/not among the targeted hypotheses/)
       expect(() => parseProbeJudgment(JSON.stringify({ supportsHypothesis: 42 }), probeInput())).toThrow(/neither a targeted cause id nor null/)
+    })
+  })
+
+  describe('fixture hedge-cue rule (OD-9 D2 — fixture parity with the prompt mitigation)', () => {
+    it('resolves a hedged response naming targeted vocabulary to unresolved — never support', () => {
+      const hedged = probeInput()
+      hedged.verbatimResponse = "I think I probably slipped on the direction again, maybe — honestly I'm not sure it wasn't something else."
+      expect(fixtureProbeJudgment(hedged)).toBeNull()
+    })
+
+    it('resolves a committed response naming targeted vocabulary to its targeted id', () => {
+      const committed = probeInput()
+      committed.verbatimResponse = "I knew the direction but I slipped while picking — I mixed up the two options at the last second."
+      expect(fixtureProbeJudgment(committed)).toBe('CAUSE-TRANSIENT-EXECUTION-SLIP')
+    })
+
+    it('defeats the hedge rule when a committed-reasoning cue appears alongside the hedge', () => {
+      const hedgedButCommitted = probeInput()
+      hedgedButCommitted.verbatimResponse = "I think I know exactly what happened: I picked the opposite direction while rushing — that part I'm sure of."
+      expect(fixtureProbeJudgment(hedgedButCommitted)).toBe('CAUSE-UNSTABLE-DIRECTION-MODEL')
+    })
+
+    it('stays unresolved for an explicitly unsure or empty response (unchanged behavior)', () => {
+      const unsure = probeInput()
+      unsure.verbatimResponse = 'I do not remember.'
+      expect(fixtureProbeJudgment(unsure)).toBeNull()
+      const empty = probeInput()
+      empty.verbatimResponse = '   '
+      expect(fixtureProbeJudgment(empty)).toBeNull()
     })
   })
 })

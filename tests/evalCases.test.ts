@@ -12,7 +12,7 @@ import { validateCases, causeLabels, type EvalCase } from '../scripts/eval-probe
 const release = getRelease()
 const cases: EvalCase[] = JSON.parse(readFileSync('scripts/eval-probe-judgment/cases.json', 'utf8'))
 
-describe('eval cases — OD-8 labeled set', () => {
+describe('eval cases — OD-8/OD-9 labeled set', () => {
   it('parses as a non-empty JSON array of case objects', () => {
     expect(Array.isArray(cases)).toBe(true)
     expect(cases.length).toBeGreaterThan(0)
@@ -25,7 +25,7 @@ describe('eval cases — OD-8 labeled set', () => {
   it('every case carries the full required schema', () => {
     for (const kase of cases) {
       expect(kase.caseId, 'caseId').toEqual(expect.any(String))
-      expect(kase.caseId).toMatch(/^OD8-\d+$/)
+      expect(kase.caseId).toMatch(/^(OD8|OD9)-\d+$/)
       expect(kase.source, `${kase.caseId} source`).toEqual(expect.any(String))
       expect(kase.provisionality, `${kase.caseId} provisionality`).toBe('synthetic')
       expect(typeof kase.probeQuestion, `${kase.caseId} probeQuestion`).toBe('string')
@@ -35,6 +35,31 @@ describe('eval cases — OD-8 labeled set', () => {
       expect(kase.expectedOutcomeClass, `${kase.caseId} expectedOutcomeClass`).toMatch(/^(supported|unresolved)$/)
       // The "labeled" part: the label's justification must be present and non-empty.
       expect(kase.groundTruthRationale?.trim().length ?? 0, `${kase.caseId} rationale`).toBeGreaterThan(0)
+    }
+  })
+
+  it('harness bounds mirror eval.ts coverageProblems (45-64 cases) — the empty set trips the bounds problem', () => {
+    // Mirrors MIN_CASES/MAX_CASES in eval.ts: if either constant drifts apart
+    // from this string, the mirrored assertion fails and the drift is caught.
+    expect(validateCases([], release).some((p) => p.includes('45-64 cases'))).toBe(true)
+  })
+
+  it('OD-9 composition: at least 10 hedged unresolved cases and 8 adversarial out-of-set cases', () => {
+    const unresolved = cases.filter((kase) => kase.expectedOutcomeClass === 'unresolved')
+    const hedged = unresolved.filter((kase) => !kase.adversarialNonTargetCauseId && kase.verbatimResponse.trim() !== '')
+    expect(hedged.length, 'hedged unresolved regression cases for false-support mode 1').toBeGreaterThanOrEqual(10)
+    const adversarial = unresolved.filter((kase) => kase.adversarialNonTargetCauseId !== undefined)
+    expect(adversarial.length, 'adversarial out-of-set regression cases for false-support mode 2').toBeGreaterThanOrEqual(8)
+    // Hedged cases must actually carry hedge vocabulary — they are the hedge rule's regression tests.
+    for (const kase of hedged.filter((kase) => kase.caseId.startsWith('OD9-'))) {
+      expect(/i think|probably|maybe|perhaps|not sure|not certain|i guess|i suppose|don't know|might have|may have/i.test(kase.verbatimResponse),
+        `${kase.caseId} carries hedge cues`).toBe(true)
+    }
+  })
+
+  it('every adversarial case carries a mustNotClaim guardrail echoed into results rows', () => {
+    for (const kase of cases.filter((k) => k.adversarialNonTargetCauseId !== undefined)) {
+      expect(kase.mustNotClaim?.trim().length ?? 0, `${kase.caseId} mustNotClaim`).toBeGreaterThan(0)
     }
   })
 

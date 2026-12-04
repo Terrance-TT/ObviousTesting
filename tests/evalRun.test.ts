@@ -218,13 +218,31 @@ describe('eval row building (AC10)', () => {
       release,
       adapterKind: 'fixture',
       modelId: 'fixture-deterministic-v1',
-      promptVersion: 'fixture-probe-1.0.0',
+      promptVersion: 'fixture-probe-1.1.0',
     })
     // The fixture's keyword rule matches the label's distinctive word "slip".
     expect(row.judgedSupport).toBe('CAUSE-TRANSIENT-EXECUTION-SLIP')
     expect(row.outcomeClass).toBe('correct')
-    expect(row.promptVersion).toBe('fixture-probe-1.0.0')
+    expect(row.promptVersion).toBe('fixture-probe-1.1.0')
     expect(row.failureReason).toBeNull()
+  })
+
+  it('the fixture hedge-cue rule keeps a hedged unresolved case out of support through the eval path (OD-9)', async () => {
+    const hedged = makeCase({
+      verbatimResponse: "I think I probably slipped on the direction again, maybe — honestly I'm not sure it wasn't something else.",
+      expectedSupport: null,
+      expectedOutcomeClass: 'unresolved',
+    })
+    const row = await judgeCase({
+      adapter: new FixtureAnalysisAdapter(),
+      kase: hedged,
+      release,
+      adapterKind: 'fixture',
+      modelId: 'fixture-deterministic-v1',
+      promptVersion: 'fixture-probe-1.1.0',
+    })
+    expect(row.judgedSupport).toBeNull()
+    expect(row.outcomeClass).toBe('unresolved-as-expected')
   })
 })
 
@@ -309,7 +327,7 @@ describe('validateCases — reject-never-repair on the eval set itself', () => {
   })
 
   it('rejects an out-of-range set size and thin unresolved coverage', () => {
-    expect(validateCases([], release).some((p) => p.includes('18-24 cases'))).toBe(true)
+    expect(validateCases([], release).some((p) => p.includes('45-64 cases'))).toBe(true)
     expect(validateCases([makeCase({ caseId: 'OD8-T1' })], release).some((p) => p.includes('unresolved-expectation cases'))).toBe(true)
   })
 })

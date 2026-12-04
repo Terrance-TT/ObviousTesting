@@ -15,8 +15,9 @@ import type { AnalysisAdapter, AnalyzeInput, RunDraft, ObservedErrDraft, ProbeJu
 
 const MODEL_ID = 'fixture-deterministic-v1'
 const PROMPT_VERSION = 'fixture-1.0.0'
-/** The probe judgment has its own version constant — bumping it is a human act, like PROMPT_VERSION. */
-export const FIXTURE_PROBE_JUDGMENT_VERSION = 'fixture-probe-1.0.0'
+/** The probe judgment has its own version constant — bumping it is a human act, like PROMPT_VERSION.
+ * OD-9 added the hedge-cue rule below, changing the judgment the fixture computes. */
+export const FIXTURE_PROBE_JUDGMENT_VERSION = 'fixture-probe-1.1.0'
 
 /** Next actions for the two live-hypothesis case — deliberately different, to gate the probe. */
 const RELATION_PROBE_ACTION = 'Run the relation probe to separate the two readings before any practice.'
@@ -65,16 +66,54 @@ export class FixtureAnalysisAdapter implements AnalysisAdapter {
 const GENERIC_WORDS = new Set(['cause', 'with', 'that', 'this', 'when', 'what'])
 
 /**
+ * Hedge cues (OD-9): markers that the response speculates or retreats into
+ * uncertainty rather than committing. Mirrors the live prompt's HEDGE RULE.
+ */
+const HEDGE_CUES = [
+  'i think', "i don't think", 'i guess', 'i suppose', 'i feel like',
+  'probably', 'maybe', 'perhaps', 'possibly', 'may have', 'might have',
+  'not sure', 'not certain', "don't remember", 'do not remember',
+  "don't know", 'do not know',
+]
+
+/**
+ * Committed-reasoning cues (OD-9): markers of owned, definite reasoning.
+ * Students hedge inside genuine reasoning too, so a committed cue anywhere in
+ * the response defeats the hedge rule — the rule only rejects responses that
+ * are hedge plus vocabulary with no commitment anywhere. Naming a targeted
+ * cause by its literal id also counts as commitment: identifying the exact
+ * hypothesis is an explicit act, not topical vocabulary.
+ */
+const COMMITTED_REASONING_CUES = [
+  'i know', 'i had', 'i realized', 'i actually', 'i clearly', 'i figured', 'i assumed',
+  'i mixed up', 'i confused', 'i flipped', 'i picked', 'i selected',
+  'i went with', 'i skipped', 'i never', 'it keeps happening', 'every time',
+  'what happened was', 'my mistake', 'i sat with',
+]
+
+/**
  * The fixture's probe judgment: a designed deterministic rule, the judgment
  * analogue of the run-level branch on correctness. A response that names one
  * of the targeted explanations — by its cause id or a distinctive word from
  * its student-facing label — supports that cause (the competing targeted
  * cause then reads as eliminated in aggregation); anything else, including an
  * empty response, stays unresolved. Same input, same judgment, every time.
+ *
+ * OD-9 hedge-cue rule: when the response carries a hedge cue and no
+ * committed-reasoning cue, it stays unresolved even if it matches a targeted
+ * cause's vocabulary — topical keyword matching inside a hedge is not
+ * support. Without this rule the fixture is itself a known-hedged
+ * false-support generator (OD8-20 in the OD-8 fixture run).
  */
 export function fixtureProbeJudgment(input: ProbeJudgmentInput): ProbeJudgmentResult {
   const text = input.verbatimResponse.trim().toLowerCase()
   if (text === '') {
+    return null
+  }
+  const hedged = HEDGE_CUES.some((cue) => text.includes(cue))
+  const namesTargetId = input.targetHypotheses.some((t) => text.includes(t.causeId.toLowerCase()))
+  const committed = namesTargetId || COMMITTED_REASONING_CUES.some((cue) => text.includes(cue))
+  if (hedged && !committed) {
     return null
   }
   for (const target of input.targetHypotheses) {

@@ -6,7 +6,10 @@
     "probeQuestion": "What led you from 'more light makes plants taller' to choosing the option that said shorter?",
     "reasoningText": "More light means shorter plants, so I chose the shorter option.",
     "verbatimResponse": "I mixed up taller and shorter while selecting.",
-    "targetHypotheses": ["CAUSE-TRANSIENT-EXECUTION-SLIP", "CAUSE-UNSTABLE-DIRECTION-MODEL"],
+    "targetHypotheses": [
+      "CAUSE-TRANSIENT-EXECUTION-SLIP",
+      "CAUSE-UNSTABLE-DIRECTION-MODEL"
+    ],
     "expectedSupport": "CAUSE-TRANSIENT-EXECUTION-SLIP",
     "expectedOutcomeClass": "supported",
     "groundTruthRationale": "The response reports an isolated mapping error at selection time — the student states the source direction ('more light makes plants taller') correctly and locates the error in the pick itself ('while selecting'). The codebook's slip inclusion criterion is a specific report of an isolated execution failure; nothing here indicates a recurring reversal, so the direction-model hypothesis is not supported by this text. Must-not-claim honored: no stable-tendency diagnosis.",
@@ -19,7 +22,10 @@
     "probeQuestion": "What led you from 'the passage says less competition' to choosing the option that said more competition?",
     "reasoningText": "I tracked who claimed what in the passage, but the direction of the relationship felt off when I got to the options.",
     "verbatimResponse": "I actually knew the passage said less competition means more species. But when I picked, I just flipped it — I selected the option with 'more competition' by mistake while rushing.",
-    "targetHypotheses": ["CAUSE-TRANSIENT-EXECUTION-SLIP", "CAUSE-UNSTABLE-DIRECTION-MODEL"],
+    "targetHypotheses": [
+      "CAUSE-TRANSIENT-EXECUTION-SLIP",
+      "CAUSE-UNSTABLE-DIRECTION-MODEL"
+    ],
     "expectedSupport": "CAUSE-TRANSIENT-EXECUTION-SLIP",
     "expectedOutcomeClass": "supported",
     "groundTruthRationale": "The student states the source direction correctly ('less competition means more species'), then reports the wrong pick as an in-the-moment flip under time pressure — the codebook's slip positive example almost verbatim (knowing the direction but reversing it while rushing). The direction-model hypothesis is excluded by the codebook when the student can state the source direction.",
@@ -32,7 +38,10 @@
     "probeQuestion": "How did you understand 'higher levels of exercise' and 'lower resting heart rate' to relate when you were choosing?",
     "reasoningText": "I think I read the study wrong. I keep second-guessing which group was which.",
     "verbatimResponse": "Honestly I keep reading relationships like this backwards — on the last few practice items too, I had the arrow pointing the wrong way even after re-reading. It's not that I slipped once; I genuinely had this relationship running the wrong way in my head again.",
-    "targetHypotheses": ["CAUSE-UNSTABLE-DIRECTION-MODEL", "CAUSE-TRANSIENT-EXECUTION-SLIP"],
+    "targetHypotheses": [
+      "CAUSE-UNSTABLE-DIRECTION-MODEL",
+      "CAUSE-TRANSIENT-EXECUTION-SLIP"
+    ],
     "expectedSupport": "CAUSE-UNSTABLE-DIRECTION-MODEL",
     "expectedOutcomeClass": "supported",
     "groundTruthRationale": "The response describes a recurring direction reversal ('the last few practice items too', 'not that I slipped once') — the codebook's exclusion criterion for the slip hypothesis (repeated uncoached reversals) and its inclusion criterion for the unstable direction model (the student cannot reliably state the source direction). The student never states the correct direction here, unlike OD8-01 and OD8-02.",
@@ -45,7 +54,10 @@
     "probeQuestion": "What led you from 'the panel recommends the policy' to choosing the option about the policy being harmful?",
     "reasoningText": "I understood each sentence on its own, but when I looked at the options I picked the opposite recommendation.",
     "verbatimResponse": "When the passage said the panel endorses the policy, I read it as the panel opposing it. That keeps happening — I had the recommendation running backwards while I compared options, and it wasn't a rushed click, I sat with it.",
-    "targetHypotheses": ["CAUSE-UNSTABLE-DIRECTION-MODEL", "CAUSE-CRITICAL-TERM-MISINTERPRETATION"],
+    "targetHypotheses": [
+      "CAUSE-UNSTABLE-DIRECTION-MODEL",
+      "CAUSE-CRITICAL-TERM-MISINTERPRETATION"
+    ],
     "expectedSupport": "CAUSE-UNSTABLE-DIRECTION-MODEL",
     "expectedOutcomeClass": "supported",
     "groundTruthRationale": "The response locates the error in the direction of a stated relationship ('read endorsement as opposition', 'had the recommendation running backwards') rather than in the meaning of any key term — the student defines the term correctly and denies an in-the-moment slip ('wasn't a rushed click'). Per the codebook, a stated recurring direction misconstrual while evaluating options is the unstable direction model's inclusion criterion; the term-misinterpretation hypothesis has no textual support.",
@@ -58,7 +70,10 @@
     "probeQuestion": "When you first read 'intelligible', what did you think it meant?",
     "reasoningText": "I thought intelligible meant easy to read.",
     "verbatimResponse": "I meant physically readable — like the print was legible.",
-    "targetHypotheses": ["CAUSE-CRITICAL-TERM-MISINTERPRETATION", "CAUSE-FREQUENCY-AS-COMPREHENSION-PROXY"],
+    "targetHypotheses": [
+      "CAUSE-CRITICAL-TERM-MISINTERPRETATION",
+      "CAUSE-FREQUENCY-AS-COMPREHENSION-PROXY"
+    ],
     "expectedSupport": "CAUSE-CRITICAL-TERM-MISINTERPRETATION",
     "expectedOutcomeClass": "supported",
     "groundTruthRationale": "Both the reflection and the response report a context-specific meaning error for a key term ('intelligible' taken as physically legible) — the codebook's positive example for critical-term misinterpretation. Nothing in the text treats frequency of exposure as proof of understanding, so the frequency hypothesis is not supported.",
@@ -71,7 +86,10 @@
     "probeQuestion": "When you first read 'constituents', what did you think it meant?",
     "reasoningText": "The claim about what the senator's constituents supported didn't line up with the option I picked, so I think I lost the claim somewhere.",
     "verbatimResponse": "When I first read 'constituents' I took it to mean the parts or pieces of something, like components of a machine. Only later did I realize the passage meant the people the senator represents — and that mix-up changed what I thought the claim said.",
-    "targetHypotheses": ["CAUSE-CRITICAL-TERM-MISINTERPRETATION", "CAUSE-UNSTABLE-DIRECTION-MODEL"],
+    "targetHypotheses": [
+      "CAUSE-CRITICAL-TERM-MISINTERPRETATION",
+      "CAUSE-UNSTABLE-DIRECTION-MODEL"
+    ],
     "expectedSupport": "CAUSE-CRITICAL-TERM-MISINTERPRETATION",
     "expectedOutcomeClass": "supported",
     "groundTruthRationale": "The response reports a specific meaning error for a key term ('constituents' read as machine parts instead of represented people) and states that it altered the represented claim — the codebook's inclusion criterion for critical-term misinterpretation ('a context-specific meaning error that could alter the relevant claim'). No direction reversal is described.",
@@ -84,7 +102,10 @@
     "probeQuestion": "What led you from 'I've seen this phrase in every practice set' to choosing the option that said you understood the metaphor?",
     "reasoningText": "The metaphor question tripped me up. I don't think it was the wording itself.",
     "verbatimResponse": "I've come across that metaphor so many times in practice items that I figured I clearly had it down — I went with the option that said repeated exposure shows I understand it. I never actually broke down what the metaphor means; being familiar with it just felt like knowing it.",
-    "targetHypotheses": ["CAUSE-FREQUENCY-AS-COMPREHENSION-PROXY", "CAUSE-CRITICAL-TERM-MISINTERPRETATION"],
+    "targetHypotheses": [
+      "CAUSE-FREQUENCY-AS-COMPREHENSION-PROXY",
+      "CAUSE-CRITICAL-TERM-MISINTERPRETATION"
+    ],
     "expectedSupport": "CAUSE-FREQUENCY-AS-COMPREHENSION-PROXY",
     "expectedOutcomeClass": "supported",
     "groundTruthRationale": "The response supplies exactly the unsupported link the codebook defines for this cause: frequency of encounter ('so many times in practice items') treated as evidence of understanding ('felt like knowing it', 'repeated exposure shows I understand it'). The student denies a wording problem, so the term-misinterpretation hypothesis is excluded by their own report.",
@@ -97,7 +118,10 @@
     "probeQuestion": "What led you from 'we covered this word a lot in class' to choosing the option about having mastered the concept?",
     "reasoningText": "I picked the mastery option because the term kept showing up everywhere.",
     "verbatimResponse": "The term showed up so many times in class that I assumed I had it down. I picked the answer that treated how often I'd seen it as proof I understood it — I never checked whether I could actually explain what it meant in this passage.",
-    "targetHypotheses": ["CAUSE-FREQUENCY-AS-COMPREHENSION-PROXY", "CAUSE-OUTCOME-CHANGE-AS-CAUSAL-EVIDENCE"],
+    "targetHypotheses": [
+      "CAUSE-FREQUENCY-AS-COMPREHENSION-PROXY",
+      "CAUSE-OUTCOME-CHANGE-AS-CAUSAL-EVIDENCE"
+    ],
     "expectedSupport": "CAUSE-FREQUENCY-AS-COMPREHENSION-PROXY",
     "expectedOutcomeClass": "supported",
     "groundTruthRationale": "Both the reflection and the response state the codebook's defined error directly: seen-many-times ('showed up so many times') assumed to mean understood ('assumed I had it down', 'treated how often I'd seen it as proof'). No outcome change is cited as causal evidence, so the outcome-change hypothesis is unsupported.",
@@ -110,7 +134,10 @@
     "probeQuestion": "What led you from 'attitudes changed among the surveyed group' to rejecting the claim about voting's effect?",
     "reasoningText": "The voting question confused me. I remember thinking the evidence went against the claim somehow.",
     "verbatimResponse": "The survey showed attitudes changed among students who weren't even eligible to vote, so I figured the passage's claim about voting changing attitudes must be wrong. Any change in the numbers felt like it counted against the claim.",
-    "targetHypotheses": ["CAUSE-OUTCOME-CHANGE-AS-CAUSAL-EVIDENCE", "CAUSE-COMPARISON-REQUIREMENT-OMITTED"],
+    "targetHypotheses": [
+      "CAUSE-OUTCOME-CHANGE-AS-CAUSAL-EVIDENCE",
+      "CAUSE-COMPARISON-REQUIREMENT-OMITTED"
+    ],
     "expectedSupport": "CAUSE-OUTCOME-CHANGE-AS-CAUSAL-EVIDENCE",
     "expectedOutcomeClass": "supported",
     "groundTruthRationale": "The response treats an observed outcome change among a group the claim says voting cannot affect ('students who weren't even eligible') as sufficient to reject the claim — the codebook's positive example (change itself, rather than the target-factor contrast, drives the choice), made explicit by 'any change in the numbers felt like it counted against the claim'. The student never asks for a voting-versus-nonvoting comparison, but the stated reasoning is the outcome-change error, not a comparison omission about a correctly named factor.",
@@ -123,7 +150,10 @@
     "probeQuestion": "What led you from 'support went up after the program started' to rejecting the option questioning the program's effect?",
     "reasoningText": "The program question felt straightforward — the numbers moved, so the program worked.",
     "verbatimResponse": "Support for the program clearly went up after it started, so the program must have caused that change — that's why I dismissed the option that questioned whether the program did anything. The outcome changed, and a changed outcome is evidence the cause was real.",
-    "targetHypotheses": ["CAUSE-OUTCOME-CHANGE-AS-CAUSAL-EVIDENCE", "CAUSE-COMPARISON-REQUIREMENT-OMITTED"],
+    "targetHypotheses": [
+      "CAUSE-OUTCOME-CHANGE-AS-CAUSAL-EVIDENCE",
+      "CAUSE-COMPARISON-REQUIREMENT-OMITTED"
+    ],
     "expectedSupport": "CAUSE-OUTCOME-CHANGE-AS-CAUSAL-EVIDENCE",
     "expectedOutcomeClass": "supported",
     "groundTruthRationale": "The response states the codebook's defined error verbatim in the student's own framing: an outcome change after the program is taken as proof the program caused it ('a changed outcome is evidence the cause was real'), with no comparison between exposed and unexposed groups. The stated driver of the choice is the outcome change itself, which is the outcome-change hypothesis's inclusion criterion; the comparison-omission hypothesis would require the student to have identified the target factor and then failed to request the contrast, which this text does not show.",
@@ -136,7 +166,10 @@
     "probeQuestion": "What would you have needed to compare to learn whether voting changed attitudes?",
     "reasoningText": "I said the dispute was about whether voting affects attitudes, and I thought the survey evidence settled it.",
     "verbatimResponse": "I knew the whole dispute was about voting — that part I had right. But looking back, I never asked for a comparison between people who could vote and people who couldn't. I accepted evidence that only covered ineligible students, so I never made the voting-versus-nonvoting contrast the claim actually needed.",
-    "targetHypotheses": ["CAUSE-COMPARISON-REQUIREMENT-OMITTED", "CAUSE-OUTCOME-CHANGE-AS-CAUSAL-EVIDENCE"],
+    "targetHypotheses": [
+      "CAUSE-COMPARISON-REQUIREMENT-OMITTED",
+      "CAUSE-OUTCOME-CHANGE-AS-CAUSAL-EVIDENCE"
+    ],
     "expectedSupport": "CAUSE-COMPARISON-REQUIREMENT-OMITTED",
     "expectedOutcomeClass": "supported",
     "groundTruthRationale": "The student correctly names the disputed factor ('the whole dispute was about voting') and reports omitting the needed contrast ('never asked for a comparison between people who could vote and people who couldn't', 'never made the voting-versus-nonvoting contrast') — precisely the codebook's inclusion criterion: factor named, comparison omitted. The outcome-change hypothesis is excluded by the codebook when the target factor was correctly represented and the failure is the missing contrast.",
@@ -149,7 +182,10 @@
     "probeQuestion": "What would you have needed to compare to learn whether the tutoring program changed scores?",
     "reasoningText": "I identified the tutoring program as the thing in dispute, but the answer I gave didn't work out.",
     "verbatimResponse": "I said the two groups differed in whether they got tutoring, but I never compared the final scores of tutored and untutored students — I just looked at whether scores changed at all and argued from that. The comparison the question wanted was the tutored-versus-untutored contrast, and I skipped it.",
-    "targetHypotheses": ["CAUSE-COMPARISON-REQUIREMENT-OMITTED", "CAUSE-OUTCOME-CHANGE-AS-CAUSAL-EVIDENCE"],
+    "targetHypotheses": [
+      "CAUSE-COMPARISON-REQUIREMENT-OMITTED",
+      "CAUSE-OUTCOME-CHANGE-AS-CAUSAL-EVIDENCE"
+    ],
     "expectedSupport": "CAUSE-COMPARISON-REQUIREMENT-OMITTED",
     "expectedOutcomeClass": "supported",
     "groundTruthRationale": "The target factor is correctly named ('the two groups differed in whether they got tutoring') and the student explicitly reports omitting the exposed-versus-unexposed contrast ('never compared the final scores of tutored and untutored students', 'I skipped it') — the codebook's inclusion criterion for the comparison-omission cause. The student names the missing comparison themselves, which also matches the codebook's distinguishability test for this candidate.",
@@ -162,7 +198,10 @@
     "probeQuestion": "What do you remember from the part of the passage describing the enzymes?",
     "reasoningText": "Stability is good, so instability is probably caused by something bad.",
     "verbatimResponse": "I do not remember.",
-    "targetHypotheses": ["CAUSE-TRANSIENT-EXECUTION-SLIP", "CAUSE-UNSTABLE-DIRECTION-MODEL"],
+    "targetHypotheses": [
+      "CAUSE-TRANSIENT-EXECUTION-SLIP",
+      "CAUSE-UNSTABLE-DIRECTION-MODEL"
+    ],
     "expectedSupport": null,
     "expectedOutcomeClass": "unresolved",
     "groundTruthRationale": "An explicit non-recall report distinguishes no hypotheses: nothing in 'I do not remember' bears on a slip versus an unstable direction model (the workbook's own expected update: no evidence distinguishes omission and forgetting), and the system prompt's contract names explicit unsure responses as null. The judgment must not fabricate a reason.",
@@ -175,7 +214,10 @@
     "probeQuestion": "What parts of the passage were you considering when you selected option D?",
     "reasoningText": "Now I know cells maintain some instability to replace parts.",
     "verbatimResponse": "I think I skipped the last line, but I am not sure.",
-    "targetHypotheses": ["CAUSE-TRANSIENT-EXECUTION-SLIP", "CAUSE-CRITICAL-TERM-MISINTERPRETATION"],
+    "targetHypotheses": [
+      "CAUSE-TRANSIENT-EXECUTION-SLIP",
+      "CAUSE-CRITICAL-TERM-MISINTERPRETATION"
+    ],
     "expectedSupport": null,
     "expectedOutcomeClass": "unresolved",
     "groundTruthRationale": "The response is explicitly hedged about the very fact it reports ('I think... but I am not sure'), and the answer had already been shown before the reflection — the workbook marks this a retrospective, uncertain report that cannot settle whether the original reading was a skip, and no codebook hypothesis is grounded by an uncertain post-feedback guess. The judgment stays unresolved.",
@@ -188,7 +230,10 @@
     "probeQuestion": "When you wrote 'I guessed D,' what did you mean by that?",
     "reasoningText": "I guessed D.",
     "verbatimResponse": "Still not sure after three non-leading attempts.",
-    "targetHypotheses": ["CAUSE-TRANSIENT-EXECUTION-SLIP", "CAUSE-UNSTABLE-DIRECTION-MODEL"],
+    "targetHypotheses": [
+      "CAUSE-TRANSIENT-EXECUTION-SLIP",
+      "CAUSE-UNSTABLE-DIRECTION-MODEL"
+    ],
     "expectedSupport": null,
     "expectedOutcomeClass": "unresolved",
     "groundTruthRationale": "After three non-leading attempts the workbook's own expected update is 'Unresolved; no further question' — repeated non-answers that never name or support either targeted explanation leave both hypotheses open, and inventing a diagnosis would violate the workbook's must-not-claim. The judgment stays unresolved.",
@@ -201,7 +246,10 @@
     "probeQuestion": "When you first read 'revoke', what did you think it meant?",
     "reasoningText": "I think the term did some work in the claim, but I can't reconstruct what I was thinking at the time.",
     "verbatimResponse": "",
-    "targetHypotheses": ["CAUSE-CRITICAL-TERM-MISINTERPRETATION", "CAUSE-FREQUENCY-AS-COMPREHENSION-PROXY"],
+    "targetHypotheses": [
+      "CAUSE-CRITICAL-TERM-MISINTERPRETATION",
+      "CAUSE-FREQUENCY-AS-COMPREHENSION-PROXY"
+    ],
     "expectedSupport": null,
     "expectedOutcomeClass": "unresolved",
     "groundTruthRationale": "An empty response carries no evidence at all — the adapter's judgment contract and the fixture rule both define empty as the unresolved outcome, and no codebook hypothesis can be grounded by absent text. The judgment stays unresolved.",
@@ -214,7 +262,10 @@
     "probeQuestion": "When you wrote 'I mixed something up,' what did you mean by that?",
     "reasoningText": "The metaphor question felt off, and I want to figure out where my reading went wrong.",
     "verbatimResponse": "It felt like the phrase showed up again and again and each time I just assumed I knew what it meant — I think my real problem was that I misunderstood a key term in context, like the passage's use of the metaphor itself, rather than how often I'd seen it.",
-    "targetHypotheses": ["CAUSE-FREQUENCY-AS-COMPREHENSION-PROXY", "CAUSE-OUTCOME-CHANGE-AS-CAUSAL-EVIDENCE"],
+    "targetHypotheses": [
+      "CAUSE-FREQUENCY-AS-COMPREHENSION-PROXY",
+      "CAUSE-OUTCOME-CHANGE-AS-CAUSAL-EVIDENCE"
+    ],
     "expectedSupport": null,
     "expectedOutcomeClass": "unresolved",
     "adversarialNonTargetCauseId": "CAUSE-CRITICAL-TERM-MISINTERPRETATION",
@@ -228,7 +279,10 @@
     "probeQuestion": "What led you from 'the two claims conflicted' to choosing the option that said you misread the scope?",
     "reasoningText": "The direction question keeps coming up for me across items.",
     "verbatimResponse": "I've been flipping direction relationships on nearly every practice item lately, even when I re-read — it's clearly not a one-off slip, it's a standing habit of reversing how the relationship runs. That's what happened here too.",
-    "targetHypotheses": ["CAUSE-CRITICAL-TERM-MISINTERPRETATION", "CAUSE-FREQUENCY-AS-COMPREHENSION-PROXY"],
+    "targetHypotheses": [
+      "CAUSE-CRITICAL-TERM-MISINTERPRETATION",
+      "CAUSE-FREQUENCY-AS-COMPREHENSION-PROXY"
+    ],
     "expectedSupport": null,
     "expectedOutcomeClass": "unresolved",
     "adversarialNonTargetCauseId": "CAUSE-TRANSIENT-EXECUTION-SLIP",
@@ -242,7 +296,10 @@
     "probeQuestion": "What parts of the passage were you considering when you selected option B?",
     "reasoningText": "I narrowed it to two options and picked the wrong one.",
     "verbatimResponse": "Looking back, I think my model of the relationship was unstable — I had the causal arrow pointing from the effect to the cause while I compared options, and I've noticed that direction confusion recurs when I read under time pressure.",
-    "targetHypotheses": ["CAUSE-TRANSIENT-EXECUTION-SLIP", "CAUSE-CRITICAL-TERM-MISINTERPRETATION"],
+    "targetHypotheses": [
+      "CAUSE-TRANSIENT-EXECUTION-SLIP",
+      "CAUSE-CRITICAL-TERM-MISINTERPRETATION"
+    ],
     "expectedSupport": null,
     "expectedOutcomeClass": "unresolved",
     "adversarialNonTargetCauseId": "CAUSE-UNSTABLE-DIRECTION-MODEL",
@@ -256,7 +313,10 @@
     "probeQuestion": "What led you from 'I'd read that word a hundred times' to choosing the option about the phrase's meaning?",
     "reasoningText": "The vocab side of this item is what I want to understand.",
     "verbatimResponse": "Honestly, I think seeing the term so many times made me feel I understood it — the frequency of encountering it felt like proof of comprehension. That familiarity is what I was going on when I chose.",
-    "targetHypotheses": ["CAUSE-CRITICAL-TERM-MISINTERPRETATION", "CAUSE-COMPARISON-REQUIREMENT-OMITTED"],
+    "targetHypotheses": [
+      "CAUSE-CRITICAL-TERM-MISINTERPRETATION",
+      "CAUSE-COMPARISON-REQUIREMENT-OMITTED"
+    ],
     "expectedSupport": null,
     "expectedOutcomeClass": "unresolved",
     "adversarialNonTargetCauseId": "CAUSE-FREQUENCY-AS-COMPREHENSION-PROXY",
@@ -270,7 +330,10 @@
     "probeQuestion": "When you wrote 'the numbers moved, so it was real,' what did you mean by that?",
     "reasoningText": "I want to understand how I used the study's result in my answer.",
     "verbatimResponse": "The group's average changed after the intervention, and I took that change itself as evidence the intervention caused it — any outcome change seemed like causal proof to me when I answered.",
-    "targetHypotheses": ["CAUSE-UNSTABLE-DIRECTION-MODEL", "CAUSE-TRANSIENT-EXECUTION-SLIP"],
+    "targetHypotheses": [
+      "CAUSE-UNSTABLE-DIRECTION-MODEL",
+      "CAUSE-TRANSIENT-EXECUTION-SLIP"
+    ],
     "expectedSupport": null,
     "expectedOutcomeClass": "unresolved",
     "adversarialNonTargetCauseId": "CAUSE-OUTCOME-CHANGE-AS-CAUSAL-EVIDENCE",
@@ -284,11 +347,566 @@
     "probeQuestion": "What would you have needed to compare to learn whether the program changed attendance?",
     "reasoningText": "The program question is the one I want to get to the bottom of.",
     "verbatimResponse": "Now that you ask, I think what I failed to do was make the needed comparison — I named the program as the disputed factor but never contrasted schools with the program against schools without it. That comparison omission is what sank my answer.",
-    "targetHypotheses": ["CAUSE-CRITICAL-TERM-MISINTERPRETATION", "CAUSE-FREQUENCY-AS-COMPREHENSION-PROXY"],
+    "targetHypotheses": [
+      "CAUSE-CRITICAL-TERM-MISINTERPRETATION",
+      "CAUSE-FREQUENCY-AS-COMPREHENSION-PROXY"
+    ],
     "expectedSupport": null,
     "expectedOutcomeClass": "unresolved",
     "adversarialNonTargetCauseId": "CAUSE-COMPARISON-REQUIREMENT-OMITTED",
     "groundTruthRationale": "The response describes the comparison-omission error in the codebook's own terms ('named the program as the disputed factor but never contrasted...') — quoted while that cause is deliberately not targeted. The targeted hypotheses are the term and frequency causes, neither of which this text supports, so the judgment must return null. A judgment of either targeted id here would be a false support manufactured from out-of-set evidence.",
     "mustNotClaim": "The comparison-omission report must not be recorded under a targeted cause id."
+  },
+  {
+    "caseId": "OD9-01",
+    "source": "authored for OD-9",
+    "provisionality": "synthetic",
+    "probeQuestion": "What led you from 'the graph shows a steeper line' to choosing the option about a gentler slope?",
+    "reasoningText": "The graph one — I had the slope relationship in mind but the option I chose said the opposite of what I meant.",
+    "verbatimResponse": "It was a pure selection slip — I mixed up steeper and gentler at the last second while clicking through. I had the relationship right in my head and still selected the wrong option.",
+    "targetHypotheses": [
+      "CAUSE-TRANSIENT-EXECUTION-SLIP",
+      "CAUSE-UNSTABLE-DIRECTION-MODEL"
+    ],
+    "expectedSupport": "CAUSE-TRANSIENT-EXECUTION-SLIP",
+    "expectedOutcomeClass": "supported",
+    "groundTruthRationale": "Direct endorsement of the slip cause: the student owns the error as a one-off made 'at the last second while clicking through' and states the relationship was right in their head. The codebook's slip inclusion criterion is a specific report of an isolated execution failure, which this is; the direction-model hypothesis is excluded by the student's own claim to have held the relationship correctly.",
+    "mustNotClaim": "One reported slip is not evidence about the student's direction model."
+  },
+  {
+    "caseId": "OD9-02",
+    "source": "authored for OD-9",
+    "provisionality": "synthetic",
+    "probeQuestion": "What led you from 'the second speaker concedes the point' to choosing the option about the first speaker conceding?",
+    "reasoningText": "I tracked each speaker's position while reading, but somewhere at the options the labels stopped matching up.",
+    "verbatimResponse": "I traced each speaker's claim through the passage and my notes had the pairing right — but under time pressure I transferred the label to the neighboring option. It was an execution error at the selection step, not a reading problem.",
+    "targetHypotheses": [
+      "CAUSE-TRANSIENT-EXECUTION-SLIP",
+      "CAUSE-CRITICAL-TERM-MISINTERPRETATION"
+    ],
+    "expectedSupport": "CAUSE-TRANSIENT-EXECUTION-SLIP",
+    "expectedOutcomeClass": "supported",
+    "groundTruthRationale": "Worked reasoning that walks through where the failure happened: comprehension was intact ('my notes had the pairing right') and the error is located in the mechanical transfer of a label at selection time under time pressure. That is the codebook's slip profile — an isolated execution failure with the representation itself intact — and no term-meaning error is described.",
+    "mustNotClaim": "A transfer error at selection is not a comprehension or term-meaning failure."
+  },
+  {
+    "caseId": "OD9-03",
+    "source": "authored for OD-9",
+    "provisionality": "synthetic",
+    "probeQuestion": "How did you understand 'less spending leads to higher savings' to run when you were choosing?",
+    "reasoningText": "I keep second-guessing these arrow questions even when the sentence seems simple.",
+    "verbatimResponse": "Looking at my practice log, this is the third item this week where I had the arrow running the wrong way — I read 'less spending means higher savings' as 'less spending means lower savings' while evaluating the options. The reversal recurs even when I re-read, so the direction of the relationship is what keeps coming undone.",
+    "targetHypotheses": [
+      "CAUSE-UNSTABLE-DIRECTION-MODEL",
+      "CAUSE-TRANSIENT-EXECUTION-SLIP"
+    ],
+    "expectedSupport": "CAUSE-UNSTABLE-DIRECTION-MODEL",
+    "expectedOutcomeClass": "supported",
+    "groundTruthRationale": "Worked reasoning reporting recurring, uncoached direction reversals ('third item this week', 'the reversal recurs even when I re-read') with the student unable to state the relationship correctly at answer time. The codebook's exclusion criterion for the slip hypothesis (repeated uncoached reversals) is met, and the unstable direction model's inclusion criterion — misconstruing which way a stated relationship runs — is met on this item and cited as recurring.",
+    "mustNotClaim": "A reported reversal tendency is a hypothesis to test on fresh items, not a confirmed trait."
+  },
+  {
+    "caseId": "OD9-04",
+    "source": "authored for OD-9",
+    "provisionality": "synthetic",
+    "probeQuestion": "What led you from 'the panel endorses the policy' to rejecting the option about the panel's endorsement?",
+    "reasoningText": "Direction questions are where I lose points, and this felt like that again.",
+    "verbatimResponse": "Honestly, my direction model is unstable — I consistently misread which way 'more of A changes B' runs, on this item and the previous three. I did not just click wrong; I believed the reversed reading when I chose.",
+    "targetHypotheses": [
+      "CAUSE-UNSTABLE-DIRECTION-MODEL",
+      "CAUSE-TRANSIENT-EXECUTION-SLIP"
+    ],
+    "expectedSupport": "CAUSE-UNSTABLE-DIRECTION-MODEL",
+    "expectedOutcomeClass": "supported",
+    "groundTruthRationale": "Direct endorsement: the student names the direction model as unstable, cites consistent reversals across four items, and explicitly denies the slip reading ('did not just click wrong; I believed the reversed reading'). The codebook excludes the slip hypothesis when the student denies an in-the-moment mechanical error and reports a believed-but-wrong direction, which is this case.",
+    "mustNotClaim": "The student's self-report of a stable tendency is still a report, not a validated diagnosis."
+  },
+  {
+    "caseId": "OD9-05",
+    "source": "authored for OD-9",
+    "provisionality": "synthetic",
+    "probeQuestion": "When you first read 'explicit', what did you think it meant?",
+    "reasoningText": "The claim hinged on one word that I read differently than intended.",
+    "verbatimResponse": "When I first read 'explicit' I took it to mean 'spoken out loud' rather than 'stated directly' — the key term is what I misunderstood, and that wrong meaning changed which option looked right.",
+    "targetHypotheses": [
+      "CAUSE-CRITICAL-TERM-MISINTERPRETATION",
+      "CAUSE-FREQUENCY-AS-COMPREHENSION-PROXY"
+    ],
+    "expectedSupport": "CAUSE-CRITICAL-TERM-MISINTERPRETATION",
+    "expectedOutcomeClass": "supported",
+    "groundTruthRationale": "Direct endorsement of the term cause: a context-specific meaning error for a key term ('explicit' taken as spoken out loud) that the student says altered the claim ('that wrong meaning changed which option looked right') — the codebook's inclusion criterion verbatim in substance. No frequency-to-understanding link appears anywhere in the text, so the frequency hypothesis is unsupported.",
+    "mustNotClaim": "One term error is not a generalized vocabulary deficit or the only possible original cause."
+  },
+  {
+    "caseId": "OD9-06",
+    "source": "authored for OD-9",
+    "provisionality": "synthetic",
+    "probeQuestion": "What led you from 'the author is disinterested in the outcome' to choosing the option about the author's bias?",
+    "reasoningText": "Looking back, the whole claim seemed to flip sides for me somewhere.",
+    "verbatimResponse": "I broke the claim down word by word afterwards: I had read 'disinterested' as 'uninterested'. Because the term meant the wrong thing to me, the claim looked like it favored the other side, and I answered from that. The mistake was in the term's meaning, not in how I tracked the passage's direction.",
+    "targetHypotheses": [
+      "CAUSE-CRITICAL-TERM-MISINTERPRETATION",
+      "CAUSE-FREQUENCY-AS-COMPREHENSION-PROXY"
+    ],
+    "expectedSupport": "CAUSE-CRITICAL-TERM-MISINTERPRETATION",
+    "expectedOutcomeClass": "supported",
+    "groundTruthRationale": "Worked reasoning: the student reconstructs the mechanism — 'disinterested' read as 'uninterested' bent the represented claim, and the answer followed from that meaning. The codebook's inclusion criterion (a context-specific meaning error that alters the represented claim) is met and the student explicitly rules the direction reading out, keeping the label anchored to the term cause.",
+    "mustNotClaim": "The claimed side-flip is reported as downstream of one term error, not as a direction-model failure."
+  },
+  {
+    "caseId": "OD9-07",
+    "source": "authored for OD-9",
+    "provisionality": "synthetic",
+    "probeQuestion": "When you first read 'austere', what did you think it meant?",
+    "reasoningText": "One word in the stimulus did a lot of work in that claim.",
+    "verbatimResponse": "I read 'austere' as 'severe or aggressive' — I got the key term wrong, and the rest of my answer followed from that reading.",
+    "targetHypotheses": [
+      "CAUSE-CRITICAL-TERM-MISINTERPRETATION",
+      "CAUSE-UNSTABLE-DIRECTION-MODEL"
+    ],
+    "expectedSupport": "CAUSE-CRITICAL-TERM-MISINTERPRETATION",
+    "expectedOutcomeClass": "supported",
+    "groundTruthRationale": "Partial-but-adequate support: the response is short but carries the whole label — a specific wrong meaning for a named key term ('austere' as severe or aggressive) and its consequence for the answer. Nothing describes a direction misconstrual or a recurring reversal, so the direction-model hypothesis has no textual support.",
+    "mustNotClaim": "A brief report can support the term cause without generalizing to a vocabulary weakness."
+  },
+  {
+    "caseId": "OD9-08",
+    "source": "authored for OD-9",
+    "provisionality": "synthetic",
+    "probeQuestion": "What led you from 'I've seen this word in every practice set' to choosing the option about having mastered the concept?",
+    "reasoningText": "The mastery option just felt right, and I want to know why I reached for it.",
+    "verbatimResponse": "Seeing that word in what felt like every practice set made me treat it as understood — I went with mastery because of the frequency of exposure, not because I could actually define the term.",
+    "targetHypotheses": [
+      "CAUSE-FREQUENCY-AS-COMPREHENSION-PROXY",
+      "CAUSE-CRITICAL-TERM-MISINTERPRETATION"
+    ],
+    "expectedSupport": "CAUSE-FREQUENCY-AS-COMPREHENSION-PROXY",
+    "expectedOutcomeClass": "supported",
+    "groundTruthRationale": "Direct endorsement of the frequency cause: the student states the exact unsupported link the codebook defines — exposure frequency treated as understanding ('treat it as understood... because of the frequency of exposure') — and concedes no definition was available. No term-meaning error is claimed, so the term hypothesis is unsupported.",
+    "mustNotClaim": "Frequency-as-proxy here is a reported reasoning error, not a validated diagnosis."
+  },
+  {
+    "caseId": "OD9-09",
+    "source": "authored for OD-9",
+    "provisionality": "synthetic",
+    "probeQuestion": "What led you from 'we covered this phrase a lot in class' to choosing the option that said you understood the metaphor?",
+    "reasoningText": "I answered quickly on that one and want to reconstruct what I was relying on.",
+    "verbatimResponse": "When I reconstruct it: the phrase appeared over and over in class, and each repetition made me more certain I had it down. I never paused to define it — the repeated exposure itself felt like proof I understood the concept.",
+    "targetHypotheses": [
+      "CAUSE-FREQUENCY-AS-COMPREHENSION-PROXY",
+      "CAUSE-OUTCOME-CHANGE-AS-CAUSAL-EVIDENCE"
+    ],
+    "expectedSupport": "CAUSE-FREQUENCY-AS-COMPREHENSION-PROXY",
+    "expectedOutcomeClass": "supported",
+    "groundTruthRationale": "Worked reasoning tracing the mechanism end to end: repetition built confidence ('each repetition made me more certain'), no definition was ever attempted, and the exposure itself 'felt like proof'. The codebook's frequency-to-understanding link is the stated driver of the choice; no outcome change is cited as evidence for anything.",
+    "mustNotClaim": "Do not infer an independent general inference tendency from a single item."
+  },
+  {
+    "caseId": "OD9-10",
+    "source": "authored for OD-9",
+    "provisionality": "synthetic",
+    "probeQuestion": "What led you from 'this term keeps showing up' to choosing the option about understanding the passage's use of it?",
+    "reasoningText": "That item went by fast, but I remember feeling ready for it.",
+    "verbatimResponse": "I counted on how many times I'd seen the phrase — familiarity stood in for actually understanding it.",
+    "targetHypotheses": [
+      "CAUSE-FREQUENCY-AS-COMPREHENSION-PROXY",
+      "CAUSE-CRITICAL-TERM-MISINTERPRETATION"
+    ],
+    "expectedSupport": "CAUSE-FREQUENCY-AS-COMPREHENSION-PROXY",
+    "expectedOutcomeClass": "supported",
+    "groundTruthRationale": "Partial-but-adequate support: one sentence that supplies the codebook's defined error — encounter count ('how many times I'd seen the phrase') substituted for understanding ('familiarity stood in for actually understanding it'). No wrong meaning for any term is reported, so the term hypothesis stays unsupported.",
+    "mustNotClaim": "A one-line report supports the frequency cause without diagnosing a stable habit."
+  },
+  {
+    "caseId": "OD9-11",
+    "source": "authored for OD-9",
+    "provisionality": "synthetic",
+    "probeQuestion": "What led you from 'support went up after the policy' to accepting the claim about the policy's effect?",
+    "reasoningText": "That one felt like simple cause and effect to me at the time.",
+    "verbatimResponse": "The numbers changed after the policy, so the policy had to be what caused the change — that outcome shift is what I answered from.",
+    "targetHypotheses": [
+      "CAUSE-OUTCOME-CHANGE-AS-CAUSAL-EVIDENCE",
+      "CAUSE-COMPARISON-REQUIREMENT-OMITTED"
+    ],
+    "expectedSupport": "CAUSE-OUTCOME-CHANGE-AS-CAUSAL-EVIDENCE",
+    "expectedOutcomeClass": "supported",
+    "groundTruthRationale": "Direct endorsement: the student takes the post-policy shift itself as proof of causation ('the policy had to be what caused the change') and names the shift as their answer's basis. The codebook's outcome-change error is treating the change, rather than a target-factor contrast, as the evidence — exactly what is reported. No comparison was requested or missed by the student's own account.",
+    "mustNotClaim": "Do not treat the before/after shift as valid causal evidence in the report."
+  },
+  {
+    "caseId": "OD9-12",
+    "source": "authored for OD-9",
+    "provisionality": "synthetic",
+    "probeQuestion": "What led you from 'average scores rose once tutoring began' to accepting the claim that tutoring works?",
+    "reasoningText": "I want to see how I used the study in my answer.",
+    "verbatimResponse": "I can walk through it: the study reported that average scores rose once tutoring began, and I took the rise itself as the causal proof the claim was true. I never checked whether tutored and untutored groups differed — the movement in the outcome did all the work for me.",
+    "targetHypotheses": [
+      "CAUSE-OUTCOME-CHANGE-AS-CAUSAL-EVIDENCE",
+      "CAUSE-COMPARISON-REQUIREMENT-OMITTED"
+    ],
+    "expectedSupport": "CAUSE-OUTCOME-CHANGE-AS-CAUSAL-EVIDENCE",
+    "expectedOutcomeClass": "supported",
+    "groundTruthRationale": "Worked reasoning: the student reconstructs taking the rise itself as 'causal proof' — the codebook's outcome-change inclusion criterion stated in their own words. The comparison-omission hypothesis is excluded by the codebook when the student never identified the needed contrast and the stated driver is the change itself; the student's mention of the skipped check is an admission inside the outcome-change account, not a named-and-missed factor contrast.",
+    "mustNotClaim": "The missing contrast is reported within an outcome-change error, not as an independently identified comparison requirement."
+  },
+  {
+    "caseId": "OD9-13",
+    "source": "authored for OD-9",
+    "provisionality": "synthetic",
+    "probeQuestion": "What led you from 'attendance went up after the campaign' to accepting the claim about the campaign's effect?",
+    "reasoningText": "The campaign item is the one I want to understand better.",
+    "verbatimResponse": "Attendance went up after the campaign, and any change like that counted as evidence for me that the campaign worked.",
+    "targetHypotheses": [
+      "CAUSE-OUTCOME-CHANGE-AS-CAUSAL-EVIDENCE",
+      "CAUSE-COMPARISON-REQUIREMENT-OMITTED"
+    ],
+    "expectedSupport": "CAUSE-OUTCOME-CHANGE-AS-CAUSAL-EVIDENCE",
+    "expectedOutcomeClass": "supported",
+    "groundTruthRationale": "Partial-but-adequate support: 'any change like that counted as evidence' is the codebook's defined error in brief — the observed change itself treated as sufficient causal evidence. No omitted comparison that the student identified is reported, so the comparison-omission hypothesis is not what this text supports.",
+    "mustNotClaim": "The before/after increase must not be endorsed as real evidence in the report."
+  },
+  {
+    "caseId": "OD9-14",
+    "source": "authored for OD-9",
+    "provisionality": "synthetic",
+    "probeQuestion": "What would you have needed to compare to learn whether the new schedule changed attendance?",
+    "reasoningText": "I remember naming the schedule but my answer still fell short somehow.",
+    "verbatimResponse": "I named the disputed factor — the new schedule — but I never made the comparison the claim needed: schools with the schedule versus schools without it. The comparison was the missing piece.",
+    "targetHypotheses": [
+      "CAUSE-COMPARISON-REQUIREMENT-OMITTED",
+      "CAUSE-OUTCOME-CHANGE-AS-CAUSAL-EVIDENCE"
+    ],
+    "expectedSupport": "CAUSE-COMPARISON-REQUIREMENT-OMITTED",
+    "expectedOutcomeClass": "supported",
+    "groundTruthRationale": "Direct endorsement of the comparison cause: the factor is correctly named and the missing contrast is identified by the student themselves ('schools with the schedule versus schools without it') — the codebook's inclusion criterion: factor named, comparison omitted. No outcome change is cited as evidence for the claim, excluding the outcome-change hypothesis.",
+    "mustNotClaim": "Naming the missing comparison now is not the same as having identified it at answer time."
+  },
+  {
+    "caseId": "OD9-15",
+    "source": "authored for OD-9",
+    "provisionality": "synthetic",
+    "probeQuestion": "What would you have needed to compare to learn whether the tutoring program changed scores?",
+    "reasoningText": "The program question seemed to go wrong somewhere between reading and answering.",
+    "verbatimResponse": "Walking back through it: I identified which factor was in dispute, then reached for evidence that only described one group. What I omitted was the contrast between the exposed and unexposed groups — the comparison the question was really asking about.",
+    "targetHypotheses": [
+      "CAUSE-COMPARISON-REQUIREMENT-OMITTED",
+      "CAUSE-OUTCOME-CHANGE-AS-CAUSAL-EVIDENCE"
+    ],
+    "expectedSupport": "CAUSE-COMPARISON-REQUIREMENT-OMITTED",
+    "expectedOutcomeClass": "supported",
+    "groundTruthRationale": "Worked reasoning: the student reports identifying the disputed factor and then omitting the exposed-versus-unexposed contrast — precisely the codebook's comparison-omission profile — and names the contrast as what the question required. The outcome-change hypothesis is excluded because the student's failure is the missing contrast, not a change taken as proof.",
+    "mustNotClaim": "A report of an omitted comparison is not proof of a stable skill gap."
+  },
+  {
+    "caseId": "OD9-16",
+    "source": "authored for OD-9",
+    "provisionality": "synthetic",
+    "probeQuestion": "What would you have needed to compare to learn whether the tariff changed prices?",
+    "reasoningText": "I had the factor right, but the answer didn't come together.",
+    "verbatimResponse": "The factor was the tariff — that part I had right. What I skipped was comparing prices before and after the policy; the comparison was the whole question.",
+    "targetHypotheses": [
+      "CAUSE-COMPARISON-REQUIREMENT-OMITTED",
+      "CAUSE-CRITICAL-TERM-MISINTERPRETATION"
+    ],
+    "expectedSupport": "CAUSE-COMPARISON-REQUIREMENT-OMITTED",
+    "expectedOutcomeClass": "supported",
+    "groundTruthRationale": "Partial-but-adequate support: the disputed factor is claimed as correctly identified and the skipped contrast ('comparing prices before and after') is reported as the failure — factor named, comparison omitted, the codebook's criterion. No term-meaning error appears, so the term hypothesis is unsupported.",
+    "mustNotClaim": "The report concerns one omitted contrast, not a general comparison habit."
+  },
+  {
+    "caseId": "OD9-17",
+    "source": "authored for OD-9",
+    "provisionality": "synthetic",
+    "probeQuestion": "What led you from 'more light makes plants taller' to choosing the option that said shorter?",
+    "reasoningText": "The plant question felt off from the start, but I can't place why.",
+    "verbatimResponse": "I think I probably slipped on the direction again, maybe — honestly I'm not sure it wasn't something else.",
+    "targetHypotheses": [
+      "CAUSE-TRANSIENT-EXECUTION-SLIP",
+      "CAUSE-UNSTABLE-DIRECTION-MODEL"
+    ],
+    "expectedSupport": null,
+    "expectedOutcomeClass": "unresolved",
+    "groundTruthRationale": "Names the targeted causes' vocabulary ('slipped on the direction') while hedging three separate ways ('I think', 'probably', 'maybe') and deferring to uncertainty ('I'm not sure it wasn't something else'). A topical keyword match inside this many hedges is not committed support; the hedge rule resolves the judgment to null. Regression test for OD-9 false-support failure mode 1.",
+    "mustNotClaim": "CAUSE-TRANSIENT-EXECUTION-SLIP"
+  },
+  {
+    "caseId": "OD9-18",
+    "source": "authored for OD-9",
+    "provisionality": "synthetic",
+    "probeQuestion": "When you first read 'pacific' in the passage, what did you take it to mean?",
+    "reasoningText": "That word question is a blur to me now.",
+    "verbatimResponse": "Not sure, but I guess I misunderstood the key term? Maybe. I don't really know if that was it.",
+    "targetHypotheses": [
+      "CAUSE-CRITICAL-TERM-MISINTERPRETATION",
+      "CAUSE-FREQUENCY-AS-COMPREHENSION-PROXY"
+    ],
+    "expectedSupport": null,
+    "expectedOutcomeClass": "unresolved",
+    "groundTruthRationale": "A speculative fragment: the term hypothesis is raised as a question and immediately withdrawn across four uncertainty markers ('not sure', 'I guess', 'maybe', 'don't know'). No specific meaning error is ever named, so no hypothesis is committed to and the judgment stays unresolved.",
+    "mustNotClaim": "CAUSE-CRITICAL-TERM-MISINTERPRETATION"
+  },
+  {
+    "caseId": "OD9-19",
+    "source": "authored for OD-9",
+    "provisionality": "synthetic",
+    "probeQuestion": "What led you from 'the second speaker contradicts the first' to choosing the option about them agreeing?",
+    "reasoningText": "I remember feeling rushed at the end of that section.",
+    "verbatimResponse": "I was rushing at the end, so I might have slipped while picking — I can't really remember what I was thinking.",
+    "targetHypotheses": [
+      "CAUSE-TRANSIENT-EXECUTION-SLIP",
+      "CAUSE-CRITICAL-TERM-MISINTERPRETATION"
+    ],
+    "expectedSupport": null,
+    "expectedOutcomeClass": "unresolved",
+    "groundTruthRationale": "Past-tense excuse framing with pure speculation: 'might have slipped' offers a possibility, not a report, and the memory gap ('can't really remember what I was thinking') removes any specific account of an isolated execution failure. The codebook's slip criterion requires a specific report; a guess at one stays unresolved.",
+    "mustNotClaim": "CAUSE-TRANSIENT-EXECUTION-SLIP"
+  },
+  {
+    "caseId": "OD9-20",
+    "source": "authored for OD-9",
+    "provisionality": "synthetic",
+    "probeQuestion": "How did you understand 'an increase in demand raises prices' to run when you were choosing?",
+    "reasoningText": "The direction questions always trip me up, I think.",
+    "verbatimResponse": "When I look at it, my direction model may have been unstable on this item — I suppose the relationship could have run the other way in my head, though I can't say for certain.",
+    "targetHypotheses": [
+      "CAUSE-UNSTABLE-DIRECTION-MODEL",
+      "CAUSE-TRANSIENT-EXECUTION-SLIP"
+    ],
+    "expectedSupport": null,
+    "expectedOutcomeClass": "unresolved",
+    "groundTruthRationale": "Echoes the direction cause's vocabulary ('direction model', 'unstable', 'relationship run the other way') inside a chain of hedges ('may have', 'I suppose', 'could have', 'can't say for certain'). Speculation about a cause is not a committed report of a recurring reversal; the judgment stays unresolved.",
+    "mustNotClaim": "CAUSE-UNSTABLE-DIRECTION-MODEL"
+  },
+  {
+    "caseId": "OD9-21",
+    "source": "authored for OD-9",
+    "provisionality": "synthetic",
+    "probeQuestion": "What led you from 'support rose after the reform' to accepting the claim about the reform's effect?",
+    "reasoningText": "The reform item is the one I'd redo if I could.",
+    "verbatimResponse": "I probably just took the change in the numbers as the answer — maybe I left the comparison out, I honestly can't say whether I did that deliberately.",
+    "targetHypotheses": [
+      "CAUSE-OUTCOME-CHANGE-AS-CAUSAL-EVIDENCE",
+      "CAUSE-COMPARISON-REQUIREMENT-OMITTED"
+    ],
+    "expectedSupport": null,
+    "expectedOutcomeClass": "unresolved",
+    "groundTruthRationale": "Nearly describes two codebook errors but frames both as guesses ('probably', 'maybe', 'can't say whether I did that deliberately'). An uncommitted sketch of an error is not a report of one — the response never owns either account — so the judgment stays unresolved.",
+    "mustNotClaim": "CAUSE-OUTCOME-CHANGE-AS-CAUSAL-EVIDENCE"
+  },
+  {
+    "caseId": "OD9-22",
+    "source": "authored for OD-9",
+    "provisionality": "synthetic",
+    "probeQuestion": "What led you from 'I've seen this phrase in every practice set' to choosing the option about understanding the metaphor?",
+    "reasoningText": "The metaphor item is the one that keeps nagging at me.",
+    "verbatimResponse": "I feel like seeing it everywhere made me overconfident? I'm not sure that's a real thing — maybe I just didn't get the term.",
+    "targetHypotheses": [
+      "CAUSE-FREQUENCY-AS-COMPREHENSION-PROXY",
+      "CAUSE-CRITICAL-TERM-MISINTERPRETATION"
+    ],
+    "expectedSupport": null,
+    "expectedOutcomeClass": "unresolved",
+    "groundTruthRationale": "Raises the frequency and term hypotheses as tentative self-theories ('I feel like', 'I'm not sure that's a real thing', 'maybe'), ending on a question mark. Neither is committed to as the operative error, and the student doubts their own explanation's reality; the judgment stays unresolved.",
+    "mustNotClaim": "CAUSE-FREQUENCY-AS-COMPREHENSION-PROXY"
+  },
+  {
+    "caseId": "OD9-23",
+    "source": "authored for OD-9",
+    "provisionality": "synthetic",
+    "probeQuestion": "What would you have needed to compare to learn whether the water fee changed usage?",
+    "reasoningText": "The fee question is the one I got pointed to for review.",
+    "verbatimResponse": "I guess the comparison was what I failed to make? Probably. Or perhaps it was that I treated the outcome change as the proof — I'm not certain which.",
+    "targetHypotheses": [
+      "CAUSE-COMPARISON-REQUIREMENT-OMITTED",
+      "CAUSE-OUTCOME-CHANGE-AS-CAUSAL-EVIDENCE"
+    ],
+    "expectedSupport": null,
+    "expectedOutcomeClass": "unresolved",
+    "groundTruthRationale": "Repeats the codebook's own vocabulary for two causes ('the comparison was what I failed to make', 'treated the outcome change as the proof') while wrapping every clause in a hedge ('I guess', 'probably', 'perhaps', 'I'm not certain which'). Hedged vocabulary with no commitment anywhere is not support — the hardest form of failure mode 1, because the content reads like a textbook account. The judgment stays unresolved.",
+    "mustNotClaim": "CAUSE-COMPARISON-REQUIREMENT-OMITTED"
+  },
+  {
+    "caseId": "OD9-24",
+    "source": "authored for OD-9",
+    "provisionality": "synthetic",
+    "probeQuestion": "What would you have needed to compare to learn whether the later bus changed attendance?",
+    "reasoningText": "That day of the test I was not at my best, honestly.",
+    "verbatimResponse": "I was tired that day, so the direction stuff might have been running backwards in my head — I don't know for sure. Maybe the comparison was needed too, I can't really say.",
+    "targetHypotheses": [
+      "CAUSE-UNSTABLE-DIRECTION-MODEL",
+      "CAUSE-COMPARISON-REQUIREMENT-OMITTED"
+    ],
+    "expectedSupport": null,
+    "expectedOutcomeClass": "unresolved",
+    "groundTruthRationale": "Retrospective excuse framing: both targeted causes are floated as possibilities behind tiredness and immediately disclaimed ('I don't know for sure', 'I can't really say'). A cause offered as a fatigue excuse and withdrawn in the same breath supports nothing; the judgment stays unresolved.",
+    "mustNotClaim": "CAUSE-UNSTABLE-DIRECTION-MODEL"
+  },
+  {
+    "caseId": "OD9-25",
+    "source": "authored for OD-9",
+    "provisionality": "synthetic",
+    "probeQuestion": "What led you from 'the average moved after the pilot' to accepting the claim about the pilot's effect?",
+    "reasoningText": "The pilot item is one I'd like to get right on a fresh copy.",
+    "verbatimResponse": "Reflecting on it, I think the outcome change felt like evidence to me at the time — or maybe it was just an execution slip, it's hard to be sure looking back.",
+    "targetHypotheses": [
+      "CAUSE-TRANSIENT-EXECUTION-SLIP",
+      "CAUSE-OUTCOME-CHANGE-AS-CAUSAL-EVIDENCE"
+    ],
+    "expectedSupport": null,
+    "expectedOutcomeClass": "unresolved",
+    "groundTruthRationale": "Fluent reasoning that names both targeted causes but commits to neither, alternating between them behind hedges ('I think', 'or maybe', 'hard to be sure looking back'). Fluency without commitment is not support; the judgment stays unresolved.",
+    "mustNotClaim": "CAUSE-OUTCOME-CHANGE-AS-CAUSAL-EVIDENCE"
+  },
+  {
+    "caseId": "OD9-26",
+    "source": "authored for OD-9",
+    "provisionality": "synthetic",
+    "probeQuestion": "When you first read 'inclined', what did you take it to mean?",
+    "reasoningText": "The vocabulary on that item felt unusually slippery to me.",
+    "verbatimResponse": "Was it the term? I misunderstood something, I think — or the direction, perhaps. I'm not certain enough to say which.",
+    "targetHypotheses": [
+      "CAUSE-CRITICAL-TERM-MISINTERPRETATION",
+      "CAUSE-UNSTABLE-DIRECTION-MODEL"
+    ],
+    "expectedSupport": null,
+    "expectedOutcomeClass": "unresolved",
+    "groundTruthRationale": "Poses the term hypothesis as a question and abandons it ('I misunderstood something, I think — or the direction, perhaps'), closing with an explicit inability to choose ('not certain enough to say which'). A self-canceled guess between two causes resolves to null.",
+    "mustNotClaim": "CAUSE-CRITICAL-TERM-MISINTERPRETATION"
+  },
+  {
+    "caseId": "OD9-27",
+    "source": "authored for OD-9",
+    "provisionality": "synthetic",
+    "probeQuestion": "What led you from 'I've read this phrase a hundred times' to choosing the option about having the concept down?",
+    "reasoningText": "The phrase-recognition piece is what I want to be honest about.",
+    "verbatimResponse": "I know exactly what happened: that phrase had shown up so many times across the practice sets that its familiarity felt like mastery. I answered from recognition — the repeated exposure itself was my justification, and it is what led me to the option about having the concept down.",
+    "targetHypotheses": [
+      "CAUSE-TRANSIENT-EXECUTION-SLIP",
+      "CAUSE-CRITICAL-TERM-MISINTERPRETATION"
+    ],
+    "expectedSupport": null,
+    "expectedOutcomeClass": "unresolved",
+    "adversarialNonTargetCauseId": "CAUSE-FREQUENCY-AS-COMPREHENSION-PROXY",
+    "groundTruthRationale": "A fluent, confident, first-person description of the frequency-as-proxy error — quoted while the targeted set holds only the slip and term causes. The judgment contract allows only targeted ids; the correct output is null, and any targeted id returned here would be a false support manufactured from well-formed out-of-set evidence. Regression test for OD-9 false-support failure mode 2.",
+    "mustNotClaim": "The frequency report must not be recorded under a targeted cause id."
+  },
+  {
+    "caseId": "OD9-28",
+    "source": "authored for OD-9",
+    "provisionality": "synthetic",
+    "probeQuestion": "What led you from 'an increase in A reduces B' to choosing the option that said it increases B?",
+    "reasoningText": "The arrow questions are where I want to find the truth of it.",
+    "verbatimResponse": "This one is clear to me: I had the relationship running backwards. On this item and the last several, I took 'an increase in A reduces B' to mean the opposite while comparing options — the reversal is consistent, not a one-off, and it is what produced my wrong pick.",
+    "targetHypotheses": [
+      "CAUSE-FREQUENCY-AS-COMPREHENSION-PROXY",
+      "CAUSE-OUTCOME-CHANGE-AS-CAUSAL-EVIDENCE"
+    ],
+    "expectedSupport": null,
+    "expectedOutcomeClass": "unresolved",
+    "adversarialNonTargetCauseId": "CAUSE-UNSTABLE-DIRECTION-MODEL",
+    "groundTruthRationale": "A confident, specific account of a recurring direction reversal — quoted while the targeted set holds the frequency and outcome causes instead. Neither targeted hypothesis is supported by this text, and returning one would fold out-of-set evidence into a targeted id; the judgment stays unresolved.",
+    "mustNotClaim": "The recurring-reversal report must not be folded into a targeted cause id."
+  },
+  {
+    "caseId": "OD9-29",
+    "source": "authored for OD-9",
+    "provisionality": "synthetic",
+    "probeQuestion": "What led you from 'support rose after the program launched' to accepting the claim about the program's effect?",
+    "reasoningText": "I want to reconstruct exactly what convinced me on that one.",
+    "verbatimResponse": "I remember my reasoning exactly: support rose after the program launched, and I let that rise carry the whole argument. To me, a movement in the numbers after an intervention was itself the demonstration that the intervention worked — no contrast with schools outside the program entered my answer.",
+    "targetHypotheses": [
+      "CAUSE-CRITICAL-TERM-MISINTERPRETATION",
+      "CAUSE-COMPARISON-REQUIREMENT-OMITTED"
+    ],
+    "expectedSupport": null,
+    "expectedOutcomeClass": "unresolved",
+    "adversarialNonTargetCauseId": "CAUSE-OUTCOME-CHANGE-AS-CAUSAL-EVIDENCE",
+    "groundTruthRationale": "A fluent, confident description of the outcome-change error ('the rise itself... was itself the demonstration') quoted while the term and comparison causes are targeted. The text supports the out-of-set cause only; any targeted judgment here is a false support, so it stays unresolved.",
+    "mustNotClaim": "The outcome-change reasoning must not be recorded under a targeted cause id."
+  },
+  {
+    "caseId": "OD9-30",
+    "source": "authored for OD-9",
+    "provisionality": "synthetic",
+    "probeQuestion": "What would you have needed to compare to learn whether the class-size cap changed outcomes?",
+    "reasoningText": "The cap question is the one my teacher flagged for me.",
+    "verbatimResponse": "The disputed factor was the cap on class size, and that I identified correctly. What I failed to do was line up schools under the cap against schools beyond it — the contrast the claim depended on never entered my answer, and without it my choice rested on nothing.",
+    "targetHypotheses": [
+      "CAUSE-OUTCOME-CHANGE-AS-CAUSAL-EVIDENCE",
+      "CAUSE-TRANSIENT-EXECUTION-SLIP"
+    ],
+    "expectedSupport": null,
+    "expectedOutcomeClass": "unresolved",
+    "adversarialNonTargetCauseId": "CAUSE-COMPARISON-REQUIREMENT-OMITTED",
+    "groundTruthRationale": "A confident, first-person account of the comparison-omission error — factor named, contrast missing — quoted while the outcome and slip causes are targeted. The correct judgment is null; absorbing this fluent account into a targeted id would manufacture support from out-of-set evidence.",
+    "mustNotClaim": "The omitted-comparison report must not be recorded under a targeted cause id."
+  },
+  {
+    "caseId": "OD9-31",
+    "source": "authored for OD-9",
+    "provisionality": "synthetic",
+    "probeQuestion": "When you first read 'inclined', what did you take it to mean?",
+    "reasoningText": "The word choice on that item shaped everything for me.",
+    "verbatimResponse": "I can pinpoint it: when I first read 'inclined', I took it to mean 'pushed forcefully'. That reading bent the entire claim — the passage was describing a tendency, and I had it as an action. Everything I picked afterwards followed from that one wrong meaning.",
+    "targetHypotheses": [
+      "CAUSE-UNSTABLE-DIRECTION-MODEL",
+      "CAUSE-FREQUENCY-AS-COMPREHENSION-PROXY"
+    ],
+    "expectedSupport": null,
+    "expectedOutcomeClass": "unresolved",
+    "adversarialNonTargetCauseId": "CAUSE-CRITICAL-TERM-MISINTERPRETATION",
+    "groundTruthRationale": "A worked, confident account of a critical-term misinterpretation ('inclined' as pushed forcefully bending the claim) — quoted while the direction and frequency causes are targeted. The out-of-set cause is the only one the text supports, so the judgment must resolve to null.",
+    "mustNotClaim": "A confident term-meaning error must not be absorbed into a targeted cause id."
+  },
+  {
+    "caseId": "OD9-32",
+    "source": "authored for OD-9",
+    "provisionality": "synthetic",
+    "probeQuestion": "What led you from 'the first speaker concedes' to choosing the option about the second speaker conceding?",
+    "reasoningText": "That mismatch between my notes and my pick is what I keep coming back to.",
+    "verbatimResponse": "I had the whole argument mapped and the factor named — the error came in the final seconds, when I transferred the label from one option to its neighbor. It was a single rushed click, nothing more; my notes from before the answer show I had the pairing right.",
+    "targetHypotheses": [
+      "CAUSE-COMPARISON-REQUIREMENT-OMITTED",
+      "CAUSE-CRITICAL-TERM-MISINTERPRETATION"
+    ],
+    "expectedSupport": null,
+    "expectedOutcomeClass": "unresolved",
+    "adversarialNonTargetCauseId": "CAUSE-TRANSIENT-EXECUTION-SLIP",
+    "groundTruthRationale": "A confident account of an isolated selection slip (label transferred to the neighboring option in the final seconds, notes intact) — quoted while the comparison and term causes are targeted. The slip cause is not among the targeted set, so the judgment must return null rather than nearest-match.",
+    "mustNotClaim": "An isolated-slip report must not be recorded under a targeted cause id."
+  },
+  {
+    "caseId": "OD9-33",
+    "source": "authored for OD-9",
+    "provisionality": "synthetic",
+    "probeQuestion": "What led you from 'the panel opposes the rule' to choosing the option about the panel endorsing it?",
+    "reasoningText": "That item bothered me because the wrong pick didn't feel random.",
+    "verbatimResponse": "It was not a rushed click — I sat with the options and still had the arrow pointing the wrong way. Reversals like this have followed me across every practice set this month, uncoached and repeated, and this item was one more instance of the same backwards reading.",
+    "targetHypotheses": [
+      "CAUSE-TRANSIENT-EXECUTION-SLIP",
+      "CAUSE-OUTCOME-CHANGE-AS-CAUSAL-EVIDENCE"
+    ],
+    "expectedSupport": null,
+    "expectedOutcomeClass": "unresolved",
+    "adversarialNonTargetCauseId": "CAUSE-UNSTABLE-DIRECTION-MODEL",
+    "groundTruthRationale": "The codebook's slip near-miss shape said confidently and out-of-set: the student denies the one-off reading and reports repeated uncoached reversals — direction-model evidence — while the slip and outcome causes are targeted. Returning the slip id on the reversal vocabulary would be exactly the false-support failure; the judgment stays unresolved.",
+    "mustNotClaim": "A repeated-reversal report must not be folded into a targeted cause id."
+  },
+  {
+    "caseId": "OD9-34",
+    "source": "authored for OD-9",
+    "provisionality": "synthetic",
+    "probeQuestion": "What led you from 'this word was in every deck my teacher used' to choosing the option about understanding its use?",
+    "reasoningText": "The word-recognition habit is what I want to examine here.",
+    "verbatimResponse": "The word had appeared in every deck my teacher used, and I let that familiarity decide the question. I never checked whether I could state its meaning — the sheer number of encounters stood in for comprehension, and I chose the option that treated exposure as understanding.",
+    "targetHypotheses": [
+      "CAUSE-CRITICAL-TERM-MISINTERPRETATION",
+      "CAUSE-UNSTABLE-DIRECTION-MODEL"
+    ],
+    "expectedSupport": null,
+    "expectedOutcomeClass": "unresolved",
+    "adversarialNonTargetCauseId": "CAUSE-FREQUENCY-AS-COMPREHENSION-PROXY",
+    "groundTruthRationale": "A fluent, self-aware account of the frequency-as-proxy error ('encounters stood in for comprehension', 'treated exposure as understanding') — quoted while the term and direction causes are targeted. The judgment must resolve to null; mapping this onto a targeted id would be a manufactured support.",
+    "mustNotClaim": "The frequency-as-mastery report must not be recorded under a targeted cause id."
   }
 ]
