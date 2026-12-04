@@ -332,7 +332,7 @@ describe('probe judgment (OD-7)', () => {
   })
 
   it('pins the judgment prompt version constants — separate from run analysis', () => {
-    expect(KIMI_PROBE_PROMPT_VERSION).toBe('kimi-probe-judgment-1.1.0')
+    expect(KIMI_PROBE_PROMPT_VERSION).toBe('kimi-probe-judgment-1.1.1')
     expect(KIMI_PROMPT_VERSION).toBe('kimi-analysis-1.1.0')
   })
 
@@ -345,6 +345,10 @@ describe('probe judgment (OD-7)', () => {
     // Out-of-set rule: never nearest-match a non-targeted cause.
     expect(system).toContain('OUT-OF-SET RULE')
     expect(system).toContain('never map that argument onto the nearest')
+    // Mechanism-match rule (v1.1.1, OD9-29): targeted vocabulary inside a
+    // different cause's committed reasoning is not support.
+    expect(system).toContain('MECHANISM-MATCH RULE')
+    expect(system).toContain("committed mistake-mechanism")
     // Calibration examples show both null-verdict patterns in-context.
     expect(system).toContain('Calibration examples')
     expect(system).toContain("I'm not sure")
@@ -438,6 +442,32 @@ describe('probe judgment (OD-7)', () => {
       const empty = probeInput()
       empty.verbatimResponse = '   '
       expect(fixtureProbeJudgment(empty)).toBeNull()
+    })
+
+    it('resolves a committed non-targeted mechanism carrying a targeted-vocabulary aside to unresolved (OD9-29 shape)', () => {
+      const absorbed = probeInput()
+      absorbed.targetHypotheses = [
+        { causeId: 'CAUSE-CRITICAL-TERM-MISINTERPRETATION', label: 'Critical term misunderstood in context' },
+        { causeId: 'CAUSE-COMPARISON-REQUIREMENT-OMITTED', label: 'Needed comparison omitted' },
+      ]
+      absorbed.verbatimResponse =
+        'I remember my reasoning exactly: support rose after the program launched, and I let that rise carry the whole argument. '
+        + 'To me, a movement in the numbers after an intervention was itself the demonstration that the intervention worked — '
+        + 'no comparison with schools outside the program entered my answer.'
+      // The committed mechanism is the outcome-change error (non-targeted); the
+      // "no comparison … entered my answer" phrase is an aside about that same
+      // reasoning, not a committed diagnosis of the omitted comparison.
+      expect(fixtureProbeJudgment(absorbed)).toBeNull()
+    })
+
+    it('still counts a committed self-report of the omitted comparison as support (aside rule stays narrow)', () => {
+      const committed = probeInput()
+      committed.targetHypotheses = [
+        { causeId: 'CAUSE-CRITICAL-TERM-MISINTERPRETATION', label: 'Critical term misunderstood in context' },
+        { causeId: 'CAUSE-COMPARISON-REQUIREMENT-OMITTED', label: 'Needed comparison omitted' },
+      ]
+      committed.verbatimResponse = 'I never made the comparison the claim needed — I just took the rise as proof.'
+      expect(fixtureProbeJudgment(committed)).toBe('CAUSE-COMPARISON-REQUIREMENT-OMITTED')
     })
   })
 })

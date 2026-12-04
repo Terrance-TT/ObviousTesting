@@ -20,7 +20,7 @@ import type { HypothesisStatus } from '../db/enums'
 /** Bumping this is a human act: it changes what like-for-like reruns compare against. */
 export const KIMI_PROMPT_VERSION = 'kimi-analysis-1.1.0'
 /** The probe-judgment prompt has its own version constant, separate from run analysis (OD-7). */
-export const KIMI_PROBE_PROMPT_VERSION = 'kimi-probe-judgment-1.1.0'
+export const KIMI_PROBE_PROMPT_VERSION = 'kimi-probe-judgment-1.1.1'
 /** Documented chat-completions model; overridable via KIMI_MODEL_ID. */
 export const KIMI_DEFAULT_MODEL_ID = 'kimi-k2.6'
 const KIMI_DEFAULT_BASE_URL = 'https://api.moonshot.ai/v1'
@@ -306,6 +306,11 @@ export function probeJudgeSystemPrompt(): string {
     '- OUT-OF-SET RULE: if the response argues fluently and confidently for an explanation that is',
     '  not among the targeted hypotheses, return null — never map that argument onto the nearest',
     '  targeted id. A well-argued non-targeted cause is still non-targeted.',
+    '- MECHANISM-MATCH RULE: support requires the response\'s committed mistake-mechanism to match',
+    '  the targeted cause\'s definition. Targeted-cause vocabulary (e.g. mentioning that a comparison',
+    '  was absent) is NOT support when it appears inside reasoning whose actual claimed mechanism',
+    '  belongs to a different cause. If the committed mechanism matches none of the targeted causes,',
+    '  return null — even though the response discusses errors generally.',
     '- Use null also when the response is empty, ambiguous, or explicitly unsure. Never guess.',
     '- This is a research classification, not a validated diagnosis.',
     '',
@@ -318,6 +323,13 @@ export function probeJudgeSystemPrompt(): string {
     '  (committed, recurring, specific) when the direction cause is targeted.',
     '- A fluent, confident account of a recurring reversal aimed at a targeted set holding NEITHER a slip',
     '  nor a direction cause → null (out-of-set: never fold it into the nearest targeted id).',
+    '- "I remember my reasoning exactly: support rose after the program launched, and I let that rise',
+    '  carry the whole argument. To me, a movement in the numbers after an intervention was itself the',
+    '  demonstration that the intervention worked — no comparison with schools outside the program',
+    '  entered my answer." with a targeted set of a term-misinterpretation cause and a',
+    '  comparison-omission cause → null (the committed mistake-mechanism is the outcome-change error,',
+    '  which is not targeted; the missing-comparison mention is an aside describing that same',
+    '  outcome-change reasoning, not a committed diagnosis of it).',
     '- "" or "I do not remember." → null.',
   ].join('\n')
 }
