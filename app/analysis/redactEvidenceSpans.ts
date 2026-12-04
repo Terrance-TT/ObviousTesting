@@ -14,6 +14,7 @@
  */
 
 import type { EvidenceSpan, HypothesisDraft, TraceStep, FeedbackDraft } from './types'
+import type { GuidedFeedbackStepPayload } from '../guided/types'
 
 export const EVIDENCE_QUOTE_REDACTED = '[quote removed by account deletion]'
 export const RUN_FREE_TEXT_REDACTED = '[analysis text removed by account deletion]'
@@ -68,6 +69,22 @@ export function redactFeedbackJson(feedbackJson: string | null): string | null {
 /** Pure: the scope limit is adapter-generated prose on the run row, so it is redacted too. */
 export function redactScopeLimit(scopeLimit: string | null): string | null {
   return scopeLimit === null ? null : RUN_FREE_TEXT_REDACTED
+}
+
+/**
+ * Pure: redacts each step's generated coaching in a guided feedback payload
+ * (OD-13) — title and body can echo the student's reflection or the passage;
+ * ids, evidence references, allowed actions and the correction target are
+ * structural and stay, so a redacted payload remains inspectable. The same
+ * leak-class rule as the run feedback above: a prose field added to the
+ * guided payload shape must be named here or it survives deletion.
+ */
+export function redactGuidedFeedbackPayloadJson(payloadJson: string): string {
+  const step = parseStoredObject<GuidedFeedbackStepPayload>(payloadJson, 'guided feedback payload')
+  if (Array.isArray(step)) {
+    throw new Error('Stored guided feedback payload is an array where a step object was expected; refusing to redact a record we cannot parse')
+  }
+  return JSON.stringify({ ...step, title: RUN_FREE_TEXT_REDACTED, body: RUN_FREE_TEXT_REDACTED })
 }
 
 function parseStoredObject<T>(json: string, column: string): T {

@@ -128,6 +128,72 @@ CREATE TABLE IF NOT EXISTS outcomes (
   fresh_elapsed_ms INTEGER NOT NULL,
   created_at TEXT NOT NULL
 );
+
+-- OD-13 (U04): the guided walkthrough's four tables. guided_sessions is the
+-- one mutable row per walkthrough run — its walkthrough-state columns
+-- (current_step, visited_steps, skipped_steps, session_version, updated_at)
+-- advance in place, guarded by session_version compare-and-set; its structural
+-- columns (owner, item, mode, policy version) never change, and restart
+-- creates a new row instead of overwriting history. The three event tables
+-- are append-only records, protected by the same trigger pattern as
+-- analysis_runs.
+CREATE TABLE IF NOT EXISTS guided_sessions (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users(id),
+  session_id TEXT NOT NULL REFERENCES sessions(id),
+  item_id TEXT NOT NULL REFERENCES items(item_id),
+  item_alias TEXT NOT NULL,
+  mode TEXT NOT NULL CHECK (mode IN ('demo', 'live')),
+  current_step TEXT NOT NULL CHECK (current_step IN ('passage', 'implication', 'reflection', 'shift', 'correction', 'completion')),
+  visited_steps TEXT NOT NULL,
+  skipped_steps TEXT NOT NULL,
+  session_version INTEGER NOT NULL,
+  policy_version TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS guided_step_events (
+  id TEXT PRIMARY KEY,
+  guided_session_id TEXT NOT NULL REFERENCES guided_sessions(id),
+  step_id TEXT NOT NULL CHECK (step_id IN ('passage', 'implication', 'reflection', 'shift', 'correction')),
+  event_kind TEXT NOT NULL CHECK (event_kind IN ('visited', 'answered', 'hint_served', 'skipped', 'revisited')),
+  selected_option TEXT,
+  answer_text TEXT,
+  answer_text_encrypted TEXT,
+  hint_text TEXT,
+  takeaway_text TEXT,
+  created_at TEXT NOT NULL,
+  -- An answered event always carries an answer trace — an option letter, the
+  -- student's prose, or (after deletion redacts the prose) its ciphertext.
+  -- Non-answered events carry none.
+  CHECK ((event_kind = 'answered') = (selected_option IS NOT NULL OR answer_text IS NOT NULL OR answer_text_encrypted IS NOT NULL)),
+  CHECK ((event_kind = 'hint_served') = (hint_text IS NOT NULL)),
+  CHECK ((event_kind = 'skipped') = (takeaway_text IS NOT NULL)),
+  CHECK (answer_text IS NULL OR answer_text_encrypted IS NULL)
+);
+
+CREATE TABLE IF NOT EXISTS guided_feedback_events (
+  id TEXT PRIMARY KEY,
+  guided_session_id TEXT NOT NULL REFERENCES guided_sessions(id),
+  step_id TEXT NOT NULL CHECK (step_id IN ('passage', 'implication', 'reflection', 'shift', 'correction')),
+  model_id TEXT NOT NULL,
+  prompt_version TEXT NOT NULL,
+  payload TEXT NOT NULL,
+  error TEXT,
+  created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS guided_revision_events (
+  id TEXT PRIMARY KEY,
+  guided_session_id TEXT NOT NULL REFERENCES guided_sessions(id),
+  revision_id TEXT NOT NULL,
+  role TEXT NOT NULL CHECK (role IN ('original', 'revised')),
+  selected_option TEXT NOT NULL,
+  provenance TEXT NOT NULL CHECK (provenance IN ('inferred_from_reflection', 'confirmed')),
+  recorded_at TEXT NOT NULL
+);
+
 -- Immutability has exactly one carve-out: the deletion path redacting the
 -- student-carried columns — evidence_spans (verbatim quotes) and the adapter's
 -- generated free text (steps, hypotheses, feedback, scope_limit), which can
@@ -193,6 +259,94 @@ WHEN NOT (
 BEGIN
   SELECT RAISE(ABORT, 'probe_turns are immutable; no reclassification of existing probe turns — the only permitted changes are the deletion path redacting exact_response, response_encrypted and response_state');
 END;
+
+-- OD-13: the guided walkthrough's immutability triggers, on the same pattern
+-- and for the same reason: SQLite has no ALTER TRIGGER, so every no-update
+-- definition whose redaction scope may tighten is recreated on boot.
+-- guided_sessions pins its structural columns and permits exactly the
+-- walkthrough-state columns (no redaction channel — the row carries no free
+-- text); the event tables pin everything except their deletion-path channels.
+DROP TRIGGER IF EXISTS guided_sessions_no_update;
+CREATE TRIGGER IF NOT EXISTS guided_sessions_no_update
+BEFORE UPDATE ON guided_sessions
+WHEN NOT (
+   NEW.id IS OLD.id
+   AND NEW.user_id IS OLD.user_id
+   AND NEW.session_id IS OLD.session_id
+   AND NEW.item_id IS OLD.item_id
+   AND NEW.item_alias IS OLD.item_alias
+   AND NEW.mode IS OLD.mode
+   AND NEW.policy_version IS OLD.policy_version
+   AND NEW.created_at IS OLD.created_at
+)
+BEGIN
+  SELECT RAISE(ABORT, 'guided_sessions structural columns are immutable; only walkthrough state advances in place (current_step, visited_steps, skipped_steps, session_version, updated_at) — a restart inserts a new session row instead');
+END;
+
+CREATE TRIGGER IF NOT EXISTS guided_sessions_no_delete
+BEFORE DELETE ON guided_sessions
+BEGIN
+  SELECT RAISE(ABORT, 'guided_sessions are immutable; records are never deleted — a restart inserts a new session row');
+END;
+
+DROP TRIGGER IF EXISTS guided_step_events_no_update;
+CREATE TRIGGER IF NOT EXISTS guided_step_events_no_update
+BEFORE UPDATE ON guided_step_events
+WHEN NOT (
+   NEW.id IS OLD.id
+   AND NEW.guided_session_id IS OLD.guided_session_id
+   AND NEW.step_id IS OLD.step_id
+   AND NEW.event_kind IS OLD.event_kind
+   AND NEW.selected_option IS OLD.selected_option
+   AND NEW.created_at IS OLD.created_at
+)
+BEGIN
+  SELECT RAISE(ABORT, 'guided_step_events are append-only; the only permitted changes are the deletion path redacting answer_text, answer_text_encrypted, hint_text and takeaway_text');
+END;
+
+CREATE TRIGGER IF NOT EXISTS guided_step_events_no_delete
+BEFORE DELETE ON guided_step_events
+BEGIN
+  SELECT RAISE(ABORT, 'guided_step_events are append-only; records are never deleted');
+END;
+
+DROP TRIGGER IF EXISTS guided_feedback_events_no_update;
+CREATE TRIGGER IF NOT EXISTS guided_feedback_events_no_update
+BEFORE UPDATE ON guided_feedback_events
+WHEN NOT (
+   NEW.id IS OLD.id
+   AND NEW.guided_session_id IS OLD.guided_session_id
+   AND NEW.step_id IS OLD.step_id
+   AND NEW.model_id IS OLD.model_id
+   AND NEW.prompt_version IS OLD.prompt_version
+   AND NEW.error IS OLD.error
+   AND NEW.created_at IS OLD.created_at
+)
+BEGIN
+  SELECT RAISE(ABORT, 'guided_feedback_events are immutable; the only permitted changes are the deletion path redacting the generated payload');
+END;
+
+CREATE TRIGGER IF NOT EXISTS guided_feedback_events_no_delete
+BEFORE DELETE ON guided_feedback_events
+BEGIN
+  SELECT RAISE(ABORT, 'guided_feedback_events are immutable; records are never deleted');
+END;
+
+-- Guided revision events hold no student prose — option letters and provenance
+-- labels only — so there is no redaction channel to leave room for: every
+-- update is refused, like a run delete. The original and revised answers stay
+-- separate rows forever.
+CREATE TRIGGER IF NOT EXISTS guided_revision_events_no_update
+BEFORE UPDATE ON guided_revision_events
+BEGIN
+  SELECT RAISE(ABORT, 'guided_revision_events are immutable; original and revised answers are never rewritten');
+END;
+
+CREATE TRIGGER IF NOT EXISTS guided_revision_events_no_delete
+BEFORE DELETE ON guided_revision_events
+BEGIN
+  SELECT RAISE(ABORT, 'guided_revision_events are immutable; records are never deleted');
+END;
 `
 
 /**
@@ -244,6 +398,18 @@ function applyUniqueIndexes(sqlite: Database.Database): void {
     )
   }
   sqlite.exec('CREATE UNIQUE INDEX IF NOT EXISTS feedback_shown_one_per_run ON feedback_shown(run_id)')
+
+  // OD-13 (U04): idempotency for the guided flow's retryable writes. One
+  // validated feedback payload per step per session, and one original/revised
+  // pair per revision id — a duplicate retry catches the unique violation and
+  // returns the existing row (the feedback_shown pattern). Fresh tables, so
+  // unlike feedback_shown there is no legacy duplicate reconciliation here.
+  sqlite.exec(
+    'CREATE UNIQUE INDEX IF NOT EXISTS guided_feedback_one_per_step ON guided_feedback_events(guided_session_id, step_id)',
+  )
+  sqlite.exec(
+    'CREATE UNIQUE INDEX IF NOT EXISTS guided_revision_one_per_role ON guided_revision_events(revision_id, role)',
+  )
 
   try {
     // OD-10 D4: at most one *initial* complete run per reflection. Superseding

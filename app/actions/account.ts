@@ -16,8 +16,8 @@ import { ActionError, expectString, forbidClientTimestamps } from './validate'
 import { getDb } from '../db/client'
 import { nowIso } from '../db/clock'
 import { encryptForDeletion } from '../db/crypto'
-import { redactEvidenceSpansJson, redactFeedbackJson, redactHypothesesJson, redactScopeLimit, redactStepsJson, RUN_FREE_TEXT_REDACTED } from '../analysis/redactEvidenceSpans'
-import { analysisRuns, attempts, feedbackShown, probeTurns, reflections, sessions, users } from '../db/schema'
+import { redactEvidenceSpansJson, redactFeedbackJson, redactGuidedFeedbackPayloadJson, redactHypothesesJson, redactScopeLimit, redactStepsJson, RUN_FREE_TEXT_REDACTED } from '../analysis/redactEvidenceSpans'
+import { analysisRuns, attempts, feedbackShown, guidedFeedbackEvents, guidedSessions, guidedStepEvents, probeTurns, reflections, sessions, users } from '../db/schema'
 
 export async function deleteAccount(input: { userId: string }): Promise<void> {
   forbidClientTimestamps(input, 'deleteAccount')
@@ -55,6 +55,47 @@ export async function deleteAccount(input: { userId: string }): Promise<void> {
     .set({ alias: null, aliasEncrypted: encryptForDeletion(user.alias), deletedAt: nowIso() })
     .where(eq(users.id, userId))
     .run()
+
+  // U04 guided-flow records (OD-13). The guided-session row itself carries no
+  // free text and stays structurally intact, like the run rows. The step
+  // events carry the student's own prose (the preserved reflection) and the
+  // generated hint/takeaway copy; the feedback events hold the generated
+  // coaching payload — all of it redacted here. Revision events store only
+  // option letters and provenance labels, so they need no redaction.
+  const guidedSessionIds = db
+    .select({ id: guidedSessions.id })
+    .from(guidedSessions)
+    .where(eq(guidedSessions.userId, userId))
+    .all()
+    .map((g) => g.id)
+  for (const guidedSessionId of guidedSessionIds) {
+    for (const event of db
+      .select()
+      .from(guidedStepEvents)
+      .where(eq(guidedStepEvents.guidedSessionId, guidedSessionId))
+      .all()) {
+      db.update(guidedStepEvents)
+        .set({
+          answerText: null,
+          answerTextEncrypted:
+            event.answerText !== null ? encryptForDeletion(event.answerText) : event.answerTextEncrypted,
+          hintText: event.hintText !== null ? RUN_FREE_TEXT_REDACTED : null,
+          takeawayText: event.takeawayText !== null ? RUN_FREE_TEXT_REDACTED : null,
+        })
+        .where(eq(guidedStepEvents.id, event.id))
+        .run()
+    }
+    for (const feedbackEvent of db
+      .select()
+      .from(guidedFeedbackEvents)
+      .where(eq(guidedFeedbackEvents.guidedSessionId, guidedSessionId))
+      .all()) {
+      db.update(guidedFeedbackEvents)
+        .set({ payload: redactGuidedFeedbackPayloadJson(feedbackEvent.payload) })
+        .where(eq(guidedFeedbackEvents.id, feedbackEvent.id))
+        .run()
+    }
+  }
 
   const attemptIds = db
     .select({ id: attempts.id })
