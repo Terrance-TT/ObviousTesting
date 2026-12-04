@@ -2,7 +2,7 @@
  * Read-only queries for the loop pages and the run inspector. No writes here:
  * every write is a server action in app/actions or app/loop/actions.
  */
-import { desc, eq, inArray } from 'drizzle-orm'
+import { and, desc, eq, inArray, isNotNull } from 'drizzle-orm'
 import type { AnalysisRunRow, ItemRow, ProbeTurnRow, UserRow } from '../db/schema'
 import { getDb } from '../db/client'
 import { analysisRuns, attempts, feedbackShown, items, outcomes, probeTurns, reflections, users } from '../db/schema'
@@ -182,6 +182,16 @@ export function getUserAttemptedItemIds(userId: string): string[] {
     .where(eq(attempts.userId, userId))
     .all()
     .map((a) => a.itemId)
+}
+
+/** Attempts the user has actually answered — the validation dashboard's completed-attempt count. */
+export function countCompletedAttempts(userId: string): number {
+  return getDb()
+    .select({ id: attempts.id })
+    .from(attempts)
+    .where(and(eq(attempts.userId, userId), isNotNull(attempts.answeredAt)))
+    .all()
+    .length
 }
 
 /** Outcome rows whose baseline attempt belongs to the user (the student's history). */
