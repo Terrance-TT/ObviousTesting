@@ -4,7 +4,9 @@ import {
   KIMI_PROMPT_VERSION,
   KIMI_PROBE_PROMPT_VERSION,
   KIMI_DEFAULT_MODEL_ID,
+  KIMI_DEFAULT_TIMEOUT_MS,
   kimiApiKeyFromEnv,
+  kimiTimeoutMsFromEnv,
   parseModelDraft,
   parseProbeJudgment,
   probeJudgeSystemPrompt,
@@ -224,6 +226,65 @@ describe('KimiAnalysisAdapter — mocked HTTP contract', () => {
     expect(draft.error).toContain('no JSON object')
   })
 
+  it('passes an AbortSignal timeout to the chat-completions call (OD-11)', async () => {
+    const { fetchImpl, calls } = mockFetch(validModelContent())
+    const adapter = new KimiAnalysisAdapter({ apiKey: 'k', fetchImpl, timeoutMs: 5_000 })
+    await adapter.analyze(input())
+    const signal = calls[0]!.init.signal as AbortSignal
+    expect(signal).toBeInstanceOf(AbortSignal)
+    expect(signal.aborted).toBe(false) // still pending at call time; fires after timeoutMs
+  })
+
+  it('converts a hung provider call into a failed draft carrying model id and prompt version (OD-11)', async () => {
+    // A fetchImpl that mimics a hung connection: rejects when the adapter's
+    // abort signal fires, never resolves on its own.
+    const hangingFetch = (async (_url: RequestInfo | URL, init?: RequestInit) => {
+      const signal = init?.signal
+      return new Promise<Response>((_resolve, reject) => {
+        if (signal?.aborted) {
+          reject(signal.reason)
+          return
+        }
+        signal?.addEventListener('abort', () => reject(signal.reason))
+      })
+    }) as typeof fetch
+    const adapter = new KimiAnalysisAdapter({ apiKey: 'k', fetchImpl: hangingFetch, timeoutMs: 50 })
+    const draft = await adapter.analyze(input())
+    expect(draft.status).toBe('failed')
+    expect(draft.modelId).toBe(KIMI_DEFAULT_MODEL_ID)
+    expect(draft.promptVersion).toBe(KIMI_PROMPT_VERSION)
+    expect(draft.error).toContain('aborted')
+    // The failed draft is retryable-shaped: no partial data, nothing silently repaired.
+    expect(draft.evidenceSpans).toEqual([])
+    expect(draft.hypotheses).toEqual([])
+    expect(draft.feedback).toBeNull()
+  })
+
+  it('bounds the probe-judgment call with the same timeout and resolves to unresolved on hang (OD-11)', async () => {
+    let aborted = false
+    const hangingFetch = (async (_url: RequestInfo | URL, init?: RequestInit) => {
+      const signal = init?.signal
+      return new Promise<Response>((_resolve, reject) => {
+        signal?.addEventListener('abort', () => {
+          aborted = true
+          reject(signal.reason)
+        })
+      })
+    }) as typeof fetch
+    const targeted = [{ causeId: 'CAUSE-TRANSIENT-EXECUTION-SLIP', label: 'Temporary execution slip' }]
+    const probeInput: ProbeJudgmentInput = {
+      probeQuestion: 'q',
+      verbatimResponse: 'r',
+      reasoningText: 'reasoning',
+      targetHypotheses: targeted,
+      release,
+    }
+    const adapter = new KimiAnalysisAdapter({ apiKey: 'k', fetchImpl: hangingFetch, timeoutMs: 50 })
+    const judged = await adapter.judgeProbeSupport(probeInput)
+    expect(aborted).toBe(true)
+    expect(judged).toBeNull()
+  })
+
   it('strips markdown fences around the JSON', async () => {
     const fenced = '```json\n' + validModelContent() + '\n```'
     const { fetchImpl } = mockFetch(fenced)
@@ -282,6 +343,16 @@ describe('adapter resolution — graceful fallback', () => {
     expect(kimiApiKeyFromEnv({ KIMI_API_KEY: 'a', SECRET_KIMI_API_KEY: 'b' })).toBe('a')
     expect(kimiApiKeyFromEnv({ SECRET_KIMI_API_KEY: 'b' })).toBe('b')
     expect(kimiApiKeyFromEnv({})).toBeNull()
+  })
+
+  it('the timeout default is 90s and KIMI_TIMEOUT_MS overrides it (OD-11)', () => {
+    expect(KIMI_DEFAULT_TIMEOUT_MS).toBe(90_000)
+    expect(kimiTimeoutMsFromEnv({})).toBeNull()
+    expect(kimiTimeoutMsFromEnv({ KIMI_TIMEOUT_MS: '30000' })).toBe(30_000)
+    expect(kimiTimeoutMsFromEnv({ KIMI_TIMEOUT_MS: '' })).toBeNull()
+    // Invalid values are ignored (falling back to the default), never trusted.
+    expect(kimiTimeoutMsFromEnv({ KIMI_TIMEOUT_MS: 'not-a-number' })).toBeNull()
+    expect(kimiTimeoutMsFromEnv({ KIMI_TIMEOUT_MS: '-5' })).toBeNull()
   })
 
   it('fixture and kimi drafts are distinguishable by modelId in the run record', async () => {
