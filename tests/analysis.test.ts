@@ -90,7 +90,7 @@ describe('fixture probe judgment (OD-7)', () => {
   }
 
   it('exports its judgment version constant', () => {
-    expect(FIXTURE_PROBE_JUDGMENT_VERSION).toBe('fixture-probe-1.0.0')
+    expect(FIXTURE_PROBE_JUDGMENT_VERSION).toBe('fixture-probe-1.1.0')
   })
 
   it('supports the targeted cause the response names by a label keyword', async () => {

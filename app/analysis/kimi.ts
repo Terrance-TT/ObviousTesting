@@ -20,7 +20,7 @@ import type { HypothesisStatus } from '../db/enums'
 /** Bumping this is a human act: it changes what like-for-like reruns compare against. */
 export const KIMI_PROMPT_VERSION = 'kimi-analysis-1.1.0'
 /** The probe-judgment prompt has its own version constant, separate from run analysis (OD-7). */
-export const KIMI_PROBE_PROMPT_VERSION = 'kimi-probe-judgment-1.0.0'
+export const KIMI_PROBE_PROMPT_VERSION = 'kimi-probe-judgment-1.1.0'
 /** Documented chat-completions model; overridable via KIMI_MODEL_ID. */
 export const KIMI_DEFAULT_MODEL_ID = 'kimi-k2.6'
 const KIMI_DEFAULT_BASE_URL = 'https://api.moonshot.ai/v1'
@@ -284,7 +284,7 @@ export function parseModelDraft(content: string, input: AnalyzeInput, modelId: s
   }
 }
 
-/** The versioned probe-judgment prompt (OD-7): one targeted cause id, or null — never a guess. */
+/** The versioned probe-judgment prompt (OD-7, hardened in OD-9): one targeted cause id, or null — never a guess. */
 export function probeJudgeSystemPrompt(): string {
   return [
     'You are the TRACE probe judge for a SAT Reading tutoring research app.',
@@ -297,9 +297,28 @@ export function probeJudgeSystemPrompt(): string {
     '',
     'Rules:',
     '- "supportsHypothesis" must be exactly one of the targeted cause ids provided, or null.',
-    '- Use null when the response is empty, ambiguous, explicitly unsure, or supports none of the',
-    '  targeted explanations. Never guess.',
+    '  Never invent an id, and never substitute or "nearest-match" one.',
+    '- HEDGE RULE: a response that names or echoes a targeted cause\'s vocabulary while hedging,',
+    '  speculating, expressing uncertainty, or framing retrospectively without commitment',
+    '  ("I think I probably…", "maybe it was…", "I\'m not sure", "I guess…") is NOT support —',
+    '  return null. Support requires committed, specific reasoning tied to the cause\'s content,',
+    '  not topical vocabulary. A keyword match inside a hedge is not evidence.',
+    '- OUT-OF-SET RULE: if the response argues fluently and confidently for an explanation that is',
+    '  not among the targeted hypotheses, return null — never map that argument onto the nearest',
+    '  targeted id. A well-argued non-targeted cause is still non-targeted.',
+    '- Use null also when the response is empty, ambiguous, or explicitly unsure. Never guess.',
     '- This is a research classification, not a validated diagnosis.',
+    '',
+    'Calibration examples (suppose the targeted set holds a slip cause and a direction cause):',
+    '- "Honestly I think I probably slipped again, maybe — I\'m not sure." → null (hedged speculation;',
+    '  echoing the cause\'s vocabulary is not committed support).',
+    '- "I knew the relationship ran one way, but I picked the opposite option while rushing." → the slip',
+    '  id (a committed, specific report of an isolated execution error).',
+    '- "My direction model keeps running backwards across items — it isn\'t a one-off." → the direction id',
+    '  (committed, recurring, specific) when the direction cause is targeted.',
+    '- A fluent, confident account of a recurring reversal aimed at a targeted set holding NEITHER a slip',
+    '  nor a direction cause → null (out-of-set: never fold it into the nearest targeted id).',
+    '- "" or "I do not remember." → null.',
   ].join('\n')
 }
 
@@ -316,8 +335,11 @@ export function probeJudgeUserPrompt(input: ProbeJudgmentInput): string {
     "STUDENT'S REASONING (the reflection the run analyzed, verbatim):",
     input.reasoningText,
     '',
-    'TARGETED HYPOTHESES (the only allowed support ids):',
+    'TARGETED HYPOTHESES (the only allowed support ids — the list is exhaustive):',
     targets,
+    '',
+    'Return a targeted id only when the response commits to that explanation with specific reasoning;',
+    'hedged speculation or an argument for a non-targeted explanation resolves to null.',
   ].join('\n')
 }
 
