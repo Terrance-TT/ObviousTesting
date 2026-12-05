@@ -12,7 +12,7 @@
  * step event and the state that reflects it commit or roll back together.
  */
 import { randomUUID } from 'node:crypto'
-import { eq } from 'drizzle-orm'
+import { desc, eq } from 'drizzle-orm'
 import { expectEnum, expectString, forbidClientTimestamps } from '../actions/validate'
 import { getDb, type OrbitDatabase } from '../db/client'
 import { nowIso } from '../db/clock'
@@ -112,6 +112,20 @@ export function getOwnedGuidedSession(guidedSessionId: string, userId: string): 
     throw new GuidedAuthorizationError(`No guided session "${guidedSessionId}" for this student`)
   }
   return row
+}
+
+/** The student's most recent guided session (any state) — the entry page's "continue" link, read-only. */
+export function getLatestGuidedSessionForUser(userId: string): GuidedSessionRow | null {
+  expectString(userId, 'userId')
+  return (
+    getDb()
+      .select()
+      .from(guidedSessions)
+      .where(eq(guidedSessions.userId, userId))
+      .orderBy(desc(guidedSessions.createdAt), desc(guidedSessions.id))
+      .limit(1)
+      .get() ?? null
+  )
 }
 
 /**

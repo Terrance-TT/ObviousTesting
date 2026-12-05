@@ -48,6 +48,22 @@ export interface GuidedRevisionView {
   revised: { selectedOption: string; provenance: string; recordedAt: string }
 }
 
+/**
+ * The reflection text the walkthrough screen renders, restored on resume
+ * (A07). Demo serves the config's fixture (D3, labeled as such); live serves
+ * the student's own prose captured at the reflection step, or nothing before
+ * they write it — never the fixture text (A15).
+ */
+export interface GuidedReflectionView {
+  text: string
+  saved: boolean
+  source: 'demo-fixture' | 'student'
+  /** The stored selection provenance, for the dialog's provenance line (D3). */
+  selectionProvenance: string
+  /** The original selection the walkthrough discusses (demo fixture or the item's recorded answer path). */
+  selectedOption: string
+}
+
 /** What the walkthrough screen renders, derived entirely from persisted state. */
 export interface GuidedSessionView {
   guidedSessionId: string
@@ -60,6 +76,10 @@ export interface GuidedSessionView {
   item: GuidedItemContent
   /** D6: server-side exposure per step — known at first display, unknown before. */
   exposure: Record<GuidedStepId, GuidedExposure>
+  studentReflection: GuidedReflectionView
+  /** Fixed interface copy for the two confirmations the UI must ask (brief §6). */
+  revisionConfirmationPrompt: string
+  restartConfirmationPrompt: string
   revision: GuidedRevisionView | null
   completionMessage: string | null
 }
@@ -129,6 +149,9 @@ export async function getGuidedSessionViewAction(input: {
     steps: config.steps,
     item: config.item,
     exposure,
+    studentReflection: reflectionViewFor(row, config, stepEvents),
+    revisionConfirmationPrompt: config.revisionConfirmationPrompt,
+    restartConfirmationPrompt: config.restartConfirmationPrompt,
     revision:
       original && revised
         ? {
@@ -493,6 +516,26 @@ function configForSession(row: { itemId: string }) {
     throw new GuidedConfigurationError(`No walkthrough config for item "${row.itemId}"`)
   }
   return U04_WALKTHROUGH_CONFIG
+}
+
+function reflectionViewFor(
+  row: { mode: string },
+  config: typeof U04_WALKTHROUGH_CONFIG,
+  stepEvents: ReturnType<typeof getGuidedStepEvents>,
+): GuidedReflectionView {
+  if (row.mode === 'demo') {
+    return { text: config.reflection.text, saved: true, source: 'demo-fixture', selectionProvenance: config.reflection.provenance, selectedOption: config.reflection.selectedOption }
+  }
+  const captured = stepEvents
+    .filter((event) => event.stepId === 'reflection' && event.eventKind === 'answered' && event.answerText !== null)
+    .at(-1)
+  return {
+    text: captured?.answerText ?? '',
+    saved: captured !== undefined,
+    source: 'student',
+    selectionProvenance: config.reflection.provenance,
+    selectedOption: config.reflection.selectedOption,
+  }
 }
 
 /** Replays the session's persisted history into the state machine. */
