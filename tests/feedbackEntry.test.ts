@@ -36,6 +36,7 @@ import { deriveRunWalkthroughConfig, itemContentFromRow } from '../app/guided/de
 import { GUIDED_RUN_KEYED_POLICY_VERSION } from '../app/guided/config'
 import { feedbackShown, guidedSessions } from '../app/db/schema'
 import { requireOwnedRunChain } from '../app/loop/guards'
+import { GuidedStaleWriteError } from '../app/guided/errors'
 import { freshStore, seedStudent } from './helpers'
 import { resolveGuidedStepProvider } from '../app/guided/generation/resolve'
 import type { Database } from 'better-sqlite3'
@@ -191,7 +192,54 @@ it('every walkthrough step serves the derived coaching and never resolves a prov
 
   expect(view.position).toBe('completion')
   expect(view.completionMessage).toContain(expectedConfig.completionMessage)
+  // The delivery step's summary IS the composed text feedback_shown stores (W04).
+  expect(view.deliverySummary).toBe(composeFeedbackText(runDraftFromRow(getRunById(runId)!).feedback!))
   // All five steps were served, and not one of them touched a provider.
   expect(servedBodies).toHaveLength(5)
   expect(vi.mocked(resolveGuidedStepProvider)).not.toHaveBeenCalled()
+})
+
+it('a stale writer on the run-keyed walkthrough is rejected and the newer view stands (W08)', async () => {
+  const { userId, sessionId, runId } = await seedRunThrough('B')
+  const delivery = await deliverFeedbackForRun({ runId, userId, sessionId })
+  if (delivery.kind !== 'walkthrough') throw new Error('expected the walkthrough branch')
+
+  // One committed answer advances the row to version 2.
+  await answerGuidedStepAction({
+    guidedSessionId: delivery.guidedSessionId,
+    userId,
+    stepId: 'passage',
+    expectedVersion: 1,
+    choiceLabel: 'ready',
+  })
+
+  // A racing tab still holds version 1; its (valid) re-answer is rejected
+  // with the typed stale-write error before anything is written.
+  await expect(
+    answerGuidedStepAction({
+      guidedSessionId: delivery.guidedSessionId,
+      userId,
+      stepId: 'passage',
+      expectedVersion: 1,
+      choiceLabel: 'ready',
+    }),
+  ).rejects.toBeInstanceOf(GuidedStaleWriteError)
+
+  // A fresh read returns the newer view — nothing was discarded or overwritten.
+  const view = await getGuidedSessionViewAction({ guidedSessionId: delivery.guidedSessionId, userId })
+  expect(view.sessionVersion).toBe(2)
+  expect(view.state.steps.passage.selectedOption).toBe('ready')
+})
+
+it('the entry door refuses client-supplied timestamps before any write (W08)', async () => {
+  const { userId, sessionId, runId } = await seedRunThrough('B')
+  const sneaky = { runId, userId, sessionId, deliveredAt: '2026-12-05T00:00:00.000Z' }
+
+  await expect(
+    deliverFeedbackForRun(sneaky as { runId: string; userId: string; sessionId: string }),
+  ).rejects.toThrow(/client-supplied timestamps/)
+
+  // The door fires first: no delivery, no walkthrough session.
+  expect(db.select().from(feedbackShown).where(eq(feedbackShown.runId, runId)).all()).toHaveLength(0)
+  expect(db.select().from(guidedSessions).where(eq(guidedSessions.runId, runId)).all()).toHaveLength(0)
 })

@@ -21,6 +21,7 @@
  * rejected at the door.
  */
 import { ActionError, expectEnum, expectString, forbidClientTimestamps } from '../actions/validate'
+import { composeFeedbackText } from '../analysis/composeFeedback'
 import { GUIDED_POLICY_VERSION, GUIDED_RUN_KEYED_POLICY_VERSION, U04_ITEM_ALIAS, U04_ITEM_ID, U04_WALKTHROUGH_CONFIG } from './config'
 import { deriveRunWalkthroughConfig, itemContentFromRow } from './derive/deriveConfig'
 import { GuidedConfigurationError, GuidedFlowError } from './errors'
@@ -89,6 +90,13 @@ export interface GuidedSessionView {
   restartConfirmationPrompt: string
   revision: GuidedRevisionView | null
   completionMessage: string | null
+  /**
+   * OD-14 (W04): the composed feedback text — the verbatim content
+   * feedback_shown stores — rendered as the delivery step's summary, so the
+   * student sees exactly what the record keeps. Null for a demo session,
+   * which scripts its own coaching.
+   */
+  deliverySummary: string | null
 }
 
 export interface GuidedGenerationOutcome {
@@ -134,7 +142,7 @@ export async function getGuidedSessionViewAction(input: {
   const guidedSessionId = expectString(input.guidedSessionId, 'guidedSessionId')
   const userId = expectString(input.userId, 'userId')
   const row = getOwnedGuidedSession(guidedSessionId, userId)
-  const { config } = configForSession(row, userId)
+  const { config, run } = configForSession(row, userId)
   const machine = replayFor(row, config)
   const stepEvents = getGuidedStepEvents(guidedSessionId)
 
@@ -177,6 +185,9 @@ export async function getGuidedSessionViewAction(input: {
           }
         : null,
     completionMessage: machine.getState().position === 'completion' ? config.completionMessage : null,
+    // The composed feedback text, delivered verbatim on the correction step
+    // (W04) — the same string recordFeedbackShown stores in feedback_shown.
+    deliverySummary: run?.feedback ? composeFeedbackText(run.feedback) : null,
   }
 }
 

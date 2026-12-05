@@ -476,6 +476,17 @@ export function GuidedRun({ initialView, itemProvenance }: GuidedRunProps) {
                   </div>
                 )}
 
+                {/* OD-14 (W04): the composed feedback text, verbatim — the same
+                    string feedback_shown stores, on the delivery step. */}
+                {view.deliverySummary !== null && currentStep.id === 'correction' && (
+                  <div className="mt-4 rounded-md border border-stone-200 bg-stone-50 p-3" data-testid="delivery-summary">
+                    <p className="text-sm font-medium text-stone-700">Your feedback, in full</p>
+                    <p className="mt-1 whitespace-pre-wrap font-serif text-base leading-relaxed text-stone-900" data-testid="delivery-summary-text">
+                      {view.deliverySummary}
+                    </p>
+                  </div>
+                )}
+
                 <div className="mt-6 flex flex-wrap items-center gap-3">
                   {backTo && (
                     <button

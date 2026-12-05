@@ -18,6 +18,7 @@
  */
 import { and, desc, eq } from 'drizzle-orm'
 import { recordFeedbackShown } from '../actions/feedback'
+import { forbidClientTimestamps } from '../actions/validate'
 import { getDb } from '../db/client'
 import { guidedSessions } from '../db/schema'
 import { createGuidedSession } from '../guided/sessionStore'
@@ -32,6 +33,10 @@ export type FeedbackDelivery =
   | { kind: 'feedback' }
 
 export async function deliverFeedbackForRun(input: { runId: string; userId: string; sessionId: string }): Promise<FeedbackDelivery> {
+  // Server-clock only (W08): the entry door rejects timestamp-shaped input
+  // before anything else — times are stamped at write time, never carried in.
+  forbidClientTimestamps(input, 'deliverFeedbackForRun')
+
   // Ownership first, before any write: a foreign run id 404s (D3 — the page
   // guard alone is not a boundary, and this action-level guard is the second).
   requireOwnedRun(input.runId, input.userId)

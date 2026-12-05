@@ -9,11 +9,13 @@ import { recordFeedbackShown } from '../app/actions/feedback'
 import { recordProbeTurn } from '../app/actions/probes'
 import { recordOutcome } from '../app/actions/outcomes'
 import { deleteAccount } from '../app/actions/account'
+import { deliverFeedbackForRun } from '../app/loop/feedbackEntry'
+import { answerGuidedStepAction, continueGuidedStepAction, generateGuidedFeedbackAction, saveGuidedRevisionAction } from '../app/guided/actions'
 import { respondToProbe } from '../app/loop/probeRespond'
 import { createDb } from '../app/db/client'
 import { pinClock } from '../app/db/clock'
 import { getRelease, loadItemsIntoStore } from '../app/db/items'
-import { analysisRuns, attempts, feedbackShown, outcomes, probeTurns, reflections, users } from '../app/db/schema'
+import { analysisRuns, attempts, feedbackShown, guidedFeedbackEvents, guidedSessions, guidedStepEvents, outcomes, probeTurns, reflections, users } from '../app/db/schema'
 import { decryptAfterDeletion } from '../app/db/crypto'
 import { EVIDENCE_QUOTE_REDACTED, RUN_FREE_TEXT_REDACTED } from '../app/analysis/redactEvidenceSpans'
 import type { RunDraft } from '../app/analysis/types'
@@ -350,6 +352,74 @@ describe('deletion path', () => {
     // Anonymized analyses remain queryable.
     expect(db.select().from(analysisRuns).all().length).toBe(1)
     expect(db.select().from(feedbackShown).all().length).toBe(1)
+  })
+
+  it('deletion over an integrated walkthrough leaves no unredactable student prose beyond the existing guided columns (W08)', async () => {
+    process.env.ORBIT_DELETION_KEY = 'test-deletion-key'
+    const opened = createDb(freshStore())
+    sqlite = opened.sqlite
+    db = opened.db
+    // An incrementing clock, not a pinned one: replay orders events by
+    // (createdAt, id), so equal timestamps would order the walkthrough's
+    // events by random id instead of by what happened.
+    let t = 0
+    restoreClock = pinClock(() => new Date(Date.UTC(2026, 11, 2, 12, 0, t++)))
+
+    const { userId, sessionId, reflectionId } = await seedLoop()
+    const runId = await runAnalysis({ reflectionId, adapter: new FixtureAnalysisAdapter() })
+    const delivery = await deliverFeedbackForRun({ runId, userId, sessionId })
+    if (delivery.kind !== 'walkthrough') throw new Error('expected the walkthrough branch')
+    const guidedSessionId = delivery.guidedSessionId
+
+    // Walk the integrated walkthrough: committed answers, the derived coaching
+    // payloads on every step, and the revision. Each action returns the version
+    // the next one must present.
+    const answered = await answerGuidedStepAction({ guidedSessionId, userId, stepId: 'passage', expectedVersion: 1, choiceLabel: 'ready' })
+    await generateGuidedFeedbackAction({ guidedSessionId, userId, stepId: 'passage' })
+    const c1 = await continueGuidedStepAction({ guidedSessionId, userId, expectedVersion: answered.sessionVersion })
+    await generateGuidedFeedbackAction({ guidedSessionId, userId, stepId: 'implication' })
+    const c2 = await continueGuidedStepAction({ guidedSessionId, userId, expectedVersion: c1.sessionVersion })
+    await generateGuidedFeedbackAction({ guidedSessionId, userId, stepId: 'reflection' })
+    const c3 = await continueGuidedStepAction({ guidedSessionId, userId, expectedVersion: c2.sessionVersion })
+    const shifted = await answerGuidedStepAction({ guidedSessionId, userId, stepId: 'shift', expectedVersion: c3.sessionVersion, choiceLabel: 'divergence' })
+    await generateGuidedFeedbackAction({ guidedSessionId, userId, stepId: 'shift' })
+    const c4 = await continueGuidedStepAction({ guidedSessionId, userId, expectedVersion: shifted.sessionVersion })
+    await generateGuidedFeedbackAction({ guidedSessionId, userId, stepId: 'correction' })
+    await saveGuidedRevisionAction({ guidedSessionId, userId, revisedOption: 'A', expectedVersion: c4.sessionVersion })
+
+    // Before deletion the derived payloads legitimately quote the student —
+    // exactly the content the deletion path must not leave behind.
+    const payloadsBefore = db.select().from(guidedFeedbackEvents).all().map((entry) => entry.payload).join('\n')
+    expect(payloadsBefore).toContain('Patel')
+
+    await deleteAccount({ userId })
+
+    // The existing guided redaction channels fire on the integrated path:
+    // step events lose the answer text and carry only marker prose.
+    for (const event of db.select().from(guidedStepEvents).all()) {
+      expect(event.answerText).toBeNull()
+      if (event.hintText !== null) expect(event.hintText).toBe(RUN_FREE_TEXT_REDACTED)
+      if (event.takeawayText !== null) expect(event.takeawayText).toBe(RUN_FREE_TEXT_REDACTED)
+    }
+    // Feedback payloads are redacted in place — the derived coaching is gone.
+    for (const feedbackEvent of db.select().from(guidedFeedbackEvents).all()) {
+      expect(feedbackEvent.payload).toContain(RUN_FREE_TEXT_REDACTED)
+      expect(feedbackEvent.payload).not.toContain('Patel')
+    }
+
+    // The session row is the one place a derived config could hide — and the
+    // derivation is storage-free: structural columns only, no student prose.
+    const row = db.select().from(guidedSessions).where(eq(guidedSessions.id, guidedSessionId)).get()
+    expect(row?.runId).toBe(runId) // the link survives, as structure
+    expect(row?.policyVersion).toBe('OD14-1.0')
+
+    // Nothing anywhere in the guided records echoes the deleted reflection.
+    const dump =
+      JSON.stringify(db.select().from(guidedSessions).all()) +
+      JSON.stringify(db.select().from(guidedStepEvents).all()) +
+      JSON.stringify(db.select().from(guidedFeedbackEvents).all())
+    expect(dump.toLowerCase()).not.toContain('patel')
+    expect(dump.toLowerCase()).not.toContain('accepts the benefit')
   })
 
   it('refuses run changes outside the free-text redaction channel', async () => {

@@ -5,7 +5,7 @@
 import { and, desc, eq, inArray, isNotNull } from 'drizzle-orm'
 import type { AnalysisRunRow, ItemRow, ProbeTurnRow, UserRow } from '../db/schema'
 import { getDb } from '../db/client'
-import { analysisRuns, attempts, feedbackShown, items, outcomes, probeTurns, reflections, users } from '../db/schema'
+import { analysisRuns, attempts, feedbackShown, guidedSessions, items, outcomes, probeTurns, reflections, users } from '../db/schema'
 import { parseOptions } from '../db/items'
 import type { EvidenceSpan, TraceStep, HypothesisDraft, FeedbackDraft, ObservedErrDraft } from '../analysis/types'
 import type { AnalysisRunStatus } from '../db/enums'
@@ -88,6 +88,11 @@ export function getProbeTurns(runId: string): ProbeTurnRow[] {
 
 export function getFeedbackShown(runId: string) {
   return getDb().select().from(feedbackShown).where(eq(feedbackShown.runId, runId)).get()
+}
+
+/** OD-14 (W07): the run-keyed walkthrough sessions derived from this run. */
+export function getGuidedSessionsForRun(runId: string) {
+  return getDb().select().from(guidedSessions).where(eq(guidedSessions.runId, runId)).orderBy(guidedSessions.createdAt).all()
 }
 
 export function getOutcome(outcomeId: string) {
