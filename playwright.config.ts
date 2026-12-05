@@ -29,6 +29,12 @@ export default defineConfig({
       ORBIT_DB_PATH: 'data/e2e.db',
       ORBIT_DELETION_KEY: 'e2e-deletion-passphrase',
       ORBIT_INSPECTOR_KEY: 'e2e-inspector-passphrase',
+      // OD-15 e2e: the test-only chaos adapter (hung-then-recovering provider)
+      // and a fast patient schedule — the defaults are tuned for real 90s
+      // provider hangs and would make the spec wait minutes.
+      ORBIT_E2E_ANALYSIS_CHAOS_FAIL_DELAY_MS: '2500',
+      ORBIT_PATIENT_MAX_ATTEMPTS: '2',
+      ORBIT_PATIENT_BACKOFF_BASE_MS: '4000',
     },
   },
 })

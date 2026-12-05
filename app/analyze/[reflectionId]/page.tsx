@@ -1,17 +1,20 @@
 /**
  * The analysis screen. With no run yet, AutoRun starts one (once per
- * reflection). A failed run shows an honest error and offers retry-as-new-run
- * — the failed run stays in the record. A complete run shows what the analysis
+ * reflection). A failed run shows an honest error and resumes automatic
+ * retries on its own (OD-15) — each retry a new run superseding the failed
+ * one, which stays in the record. A complete run shows what the analysis
  * held and hands off to feedback delivery.
  */
 import { notFound } from 'next/navigation'
-import { retryRunAction, deliverFeedbackAction } from '../../loop/actions'
+import { deliverFeedbackAction } from '../../loop/actions'
 import { requireOwnedReflection, requireOwnedRun, requireSession } from '../../loop/guards'
 import { getLatestRunForReflection, getRunById, runDraftFromRow } from '../../loop/queries'
 import { getRelease } from '../../db/items'
 import { ProvisionalBadge } from '../../components/ProvisionalBadge'
 import SessionBadge from '../../components/SessionBadge'
 import { AutoRun } from './AutoRun'
+import { FailedRunResume } from './FailedRunResume'
+import { patientPolicyFromEnv } from './autoRunRetry'
 
 export const dynamic = 'force-dynamic'
 
@@ -50,28 +53,25 @@ export default async function Analyze({
   const releaseVersion = getRelease().release
 
   if (run.status === 'failed') {
+    // OD-15: the page resumes automatic retries on its own — the student
+    // presses nothing. The failed run stays an immutable record; every retry
+    // is a new run superseding it.
     return (
       <main className="mx-auto max-w-content p-8">
         <SessionBadge />
         <h1 className="text-2xl font-semibold">The analysis did not finish</h1>
         <p className="mt-3 text-sm text-stone-700" data-testid="run-failure">
           Something went wrong while interpreting your reflection. Nothing was overwritten — the failed attempt is kept
-          in the research record. You can try again; a new attempt will be recorded alongside the old one.
+          in the research record. We are retrying automatically; each new attempt is recorded alongside the old one.
         </p>
         <p className="mt-2 rounded-md border border-stone-200 bg-stone-50 p-3 text-xs text-stone-600">
           Error: {run.error ?? 'UNKNOWN'}
         </p>
-        <form action={retryRunAction} className="mt-4">
-          <input type="hidden" name="reflectionId" value={reflectionId} />
-          <input type="hidden" name="failedRunId" value={runRow.id} />
-          <button
-            type="submit"
-            data-testid="retry-run"
-            className="rounded-md bg-accent px-4 py-2 text-sm font-medium text-white hover:opacity-90"
-          >
-            Try the analysis again
-          </button>
-        </form>
+        <FailedRunResume
+          reflectionId={reflectionId}
+          failedRunId={runRow.id}
+          policy={patientPolicyFromEnv()}
+        />
       </main>
     )
   }
