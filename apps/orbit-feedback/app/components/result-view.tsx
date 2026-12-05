@@ -2,23 +2,15 @@
 
 import { useState } from 'react'
 import type { FeedbackInput, FeedbackResult } from '@/lib/engine'
-
-/** The four UI treatments from OD-20 spec §2. Rendering lands in D3. */
-export const TREATMENTS = [
-  'chat-bubble',
-  'inline-note',
-  'expandable-card',
-  'passage-highlight',
-] as const
-
-export type TreatmentId = (typeof TREATMENTS)[number]
-
-const TREATMENT_LABELS: Record<TreatmentId, string> = {
-  'chat-bubble': 'Chat bubble',
-  'inline-note': 'Inline note',
-  'expandable-card': 'Expandable card',
-  'passage-highlight': 'Passage highlight',
-}
+import {
+  ChatBubble,
+  ExpandableCard,
+  InlineNote,
+  PassageHighlight,
+  TREATMENTS,
+  TREATMENT_LABELS,
+  type TreatmentId,
+} from './treatments'
 
 export interface ResultViewProps {
   input: FeedbackInput
@@ -31,13 +23,14 @@ function optionFor(input: FeedbackInput, label: string) {
 }
 
 /**
- * The result state (OD-20 D2): the passage with the student's selected-answer
- * context, the generated feedback, and the treatment switcher. D3 replaces
- * the plain feedback panel with the four keyed treatments; the switcher and
- * its state are already the single source of truth they will render from.
+ * The result state (OD-20 D2/D3): the passage with the student's
+ * selected-answer context, then the four treatments rendering the same
+ * FeedbackResult. Treatment and expand state live here so both persist
+ * across toggles within the session — the panels never regenerate.
  */
 export default function ResultView({ input, result, onEdit }: ResultViewProps) {
   const [treatment, setTreatment] = useState<TreatmentId>('chat-bubble')
+  const [expanded, setExpanded] = useState(false)
 
   const selected = optionFor(input, input.selectedLabel)
   const correct = optionFor(input, input.correctLabel)
@@ -78,6 +71,7 @@ export default function ResultView({ input, result, onEdit }: ResultViewProps) {
               type="button"
               role="tab"
               aria-selected={treatment === id}
+              aria-controls="treatment-panel"
               className={`flex-1 rounded-md px-3 py-1.5 text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
                 treatment === id ? 'bg-accent text-white' : 'text-ink/70 hover:bg-ink/5'
               }`}
@@ -90,16 +84,26 @@ export default function ResultView({ input, result, onEdit }: ResultViewProps) {
         </div>
 
         <div
+          id="treatment-panel"
+          role="tabpanel"
+          aria-label={`Feedback: ${TREATMENT_LABELS[treatment]}`}
           className="mt-4 rounded-lg border border-ink/10 bg-white p-6"
-          data-testid={`treatment-panel-${treatment}`}
         >
-          <p className="text-xs font-medium uppercase tracking-wide text-accent" data-testid="feedback-move">
-            {result.move}
-            {result.fallback ? ' · general guidance' : ''}
-          </p>
-          <p className="mt-3 leading-relaxed" data-testid="feedback-output">
-            {result.feedback}
-          </p>
+          <div data-testid={`treatment-panel-${treatment}`}>
+            {treatment === 'chat-bubble' && <ChatBubble input={input} result={result} />}
+            {treatment === 'inline-note' && <InlineNote input={input} result={result} />}
+            {treatment === 'expandable-card' && (
+              <ExpandableCard
+                input={input}
+                result={result}
+                expanded={expanded}
+                onToggle={() => setExpanded((open) => !open)}
+              />
+            )}
+            {treatment === 'passage-highlight' && (
+              <PassageHighlight input={input} result={result} />
+            )}
+          </div>
         </div>
       </section>
 

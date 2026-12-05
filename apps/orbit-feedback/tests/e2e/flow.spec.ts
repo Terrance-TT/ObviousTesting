@@ -96,6 +96,85 @@ test('switching treatments keeps the same feedback text', async ({ page }) => {
   for (const id of ['inline-note', 'expandable-card', 'passage-highlight', 'chat-bubble']) {
     await page.getByTestId(`treatment-tab-${id}`).click()
     await expect(page.getByTestId(`treatment-panel-${id}`)).toBeVisible()
+    // The expandable card shows only its one-line summary until expanded.
+    if (id === 'expandable-card') {
+      await page.getByTestId('expandable-card-toggle').click()
+    }
     await expect(page.getByTestId('feedback-output')).toHaveText(expected)
   }
+})
+
+test('treatment selection persists across toggles in-session', async ({ page }) => {
+  await page.goto('/')
+  await page.getByTestId('generate-button').click()
+
+  await page.getByTestId('treatment-tab-inline-note').click()
+  await expect(page.getByTestId('treatment-panel-inline-note')).toBeVisible()
+  await page.getByTestId('treatment-tab-chat-bubble').click()
+  await expect(page.getByTestId('treatment-panel-chat-bubble')).toBeVisible()
+  await page.getByTestId('treatment-tab-inline-note').click()
+  await expect(page.getByTestId('treatment-panel-inline-note')).toBeVisible()
+
+  // Expand state is hoisted too: an expanded card survives a round trip.
+  await page.getByTestId('treatment-tab-expandable-card').click()
+  await page.getByTestId('expandable-card-toggle').click()
+  await page.getByTestId('treatment-tab-chat-bubble').click()
+  await page.getByTestId('treatment-tab-expandable-card').click()
+  await expect(page.getByTestId('expandable-card-toggle')).toHaveAttribute('aria-expanded', 'true')
+})
+
+test('expandable card expands and collapses with the keyboard operable', async ({ page }) => {
+  await page.goto('/')
+  await page.getByTestId('generate-button').click()
+  await page.getByTestId('treatment-tab-expandable-card').click()
+
+  const expected = generateFeedback(CALIBRATION_SAMPLE).feedback
+  await expect(page.getByTestId('expandable-card-summary')).toBeVisible()
+  await expect(page.getByTestId('feedback-output')).toHaveCount(0)
+
+  await page.getByTestId('expandable-card-toggle').click()
+  await expect(page.getByTestId('expandable-card-toggle')).toHaveAttribute('aria-expanded', 'true')
+  await expect(page.getByTestId('feedback-output')).toHaveText(expected)
+
+  // Keyboard: focus the toggle and press Enter (Space works too).
+  await page.getByTestId('expandable-card-toggle').focus()
+  await page.keyboard.press('Enter')
+  await expect(page.getByTestId('expandable-card-toggle')).toHaveAttribute('aria-expanded', 'false')
+  await expect(page.getByTestId('feedback-output')).toHaveCount(0)
+  await expect(page.getByTestId('expandable-card-summary')).toBeVisible()
+})
+
+test('passage highlight marks the anchored evidence sentence', async ({ page }) => {
+  await page.goto('/')
+  await page.getByTestId('generate-button').click()
+  await page.getByTestId('treatment-tab-passage-highlight').click()
+
+  const anchor = generateFeedback(CALIBRATION_SAMPLE).anchor
+  expect(anchor).not.toBeNull()
+  await expect(page.getByTestId('highlighted-sentence')).toHaveText(anchor!.sentence)
+  await expect(page.getByTestId('feedback-output')).toHaveText(
+    generateFeedback(CALIBRATION_SAMPLE).feedback,
+  )
+})
+
+test('inline note and passage highlight attach to the passage header when unanchored', async ({ page }) => {
+  await page.goto('/')
+  // A reflection too thin to anchor: no sentence clears the overlap bar.
+  await page.getByTestId('reflection-input').fill('Honestly not sure here at all.')
+  await page.getByTestId('generate-button').click()
+
+  const result = generateFeedback({
+    ...CALIBRATION_SAMPLE,
+    reflection: 'Honestly not sure here at all.',
+  })
+  expect(result.anchor).toBeNull()
+
+  await page.getByTestId('treatment-tab-inline-note').click()
+  await expect(page.getByTestId('unanchored-note')).toBeVisible()
+  await expect(page.getByTestId('inline-note-anchor')).toHaveCount(0)
+  await expect(page.getByTestId('feedback-output')).toHaveText(result.feedback)
+
+  await page.getByTestId('treatment-tab-passage-highlight').click()
+  await expect(page.getByTestId('unanchored-note')).toBeVisible()
+  await expect(page.getByTestId('highlighted-sentence')).toHaveCount(0)
 })
