@@ -155,3 +155,23 @@ export function getGuidedFeedback(guidedSessionId: string, stepId: GuidedStepId)
     .where(and(eq(guidedFeedbackEvents.guidedSessionId, guidedSessionId), eq(guidedFeedbackEvents.stepId, stepId)))
     .get()
 }
+
+/** Every delivered feedback event for a guided session, in write order. */
+export function getGuidedFeedbackRowsForSession(guidedSessionId: string) {
+  return getDb()
+    .select()
+    .from(guidedFeedbackEvents)
+    .where(eq(guidedFeedbackEvents.guidedSessionId, guidedSessionId))
+    .orderBy(guidedFeedbackEvents.createdAt, guidedFeedbackEvents.id)
+    .all()
+}
+
+/** Every revision row for a guided session, in write order (original before revised). */
+export function getGuidedRevisionRowsForSession(guidedSessionId: string) {
+  return getDb()
+    .select()
+    .from(guidedRevisionEvents)
+    .where(eq(guidedRevisionEvents.guidedSessionId, guidedSessionId))
+    .orderBy(guidedRevisionEvents.recordedAt, guidedRevisionEvents.id)
+    .all()
+}

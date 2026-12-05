@@ -211,4 +211,24 @@ export class EvidenceRegistry {
       this.requireEvidence(id)
     }
   }
+
+  /**
+   * Verifies every double-quoted span in generated prose against the stored
+   * sources (A08): a quotation the model wrapped in quote marks must be exact
+   * stored text — an invented or altered quote is a rejected payload, never
+   * displayed. Single quotes/apostrophes are prose, not quotations, and are
+   * not scanned.
+   */
+  verifyPayloadQuotes(body: string): void {
+    const spans = body.match(/[“"][^“”"]+[”"]/g) ?? []
+    for (const span of spans) {
+      const normalized = span.slice(1, -1).toLowerCase().replace(/\s+/g, ' ').trim()
+      const verified = [...this.sources.values()].some(
+        (text) => normalized !== '' && text.toLowerCase().replace(/\s+/g, ' ').includes(normalized),
+      )
+      if (!verified) {
+        throw new GuidedValidationError('Generated prose quotes text that does not verify against stored evidence', 'quote')
+      }
+    }
+  }
 }

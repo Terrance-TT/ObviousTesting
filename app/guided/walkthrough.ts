@@ -120,23 +120,12 @@ export interface GuidedWalkthroughState {
 }
 
 /**
- * The provider contract (brief §10 FeedbackService): the fixture adapter or
- * live server API produces a step payload; validation, timeouts, and typed
- * errors live behind this interface, and the machine accepts a payload only
- * after it passes validation against stored evidence.
+ * The provider contract (brief §10 FeedbackService) lives in ./generation/provider.ts:
+ * the fixture or live Kimi provider produces a step payload; validation,
+ * timeouts, and typed errors live behind that interface, and this machine
+ * accepts a payload only through deliverFeedback — after it passes validation
+ * against stored evidence.
  */
-export interface GuidedFeedbackProvider {
-  generate(context: GuidedGenerationContext): Promise<GuidedFeedbackStepPayload>
-}
-
-export interface GuidedGenerationContext {
-  stepId: GuidedStepId
-  item: GuidedItemContent
-  /** The runtime reflection text (demo fixture or the student's live reflection). */
-  studentReflection: string
-  policyVersion: string
-}
-
 /** The evidence sources a walkthrough's generated content may cite. */
 export function evidenceSourcesFor(config: GuidedWalkthroughConfig): { id: string; text: string }[] {
   return [

@@ -14,6 +14,8 @@ export type GuidedStepId = (typeof GUIDED_STEP_IDS)[number]
 /** A walkthrough position: one of the five steps, or the completed state. */
 export type GuidedPosition = GuidedStepId | 'completion'
 
+export const GUIDED_POSITIONS = [...GUIDED_STEP_IDS, 'completion'] as const
+
 /** Demo (scripted fixture) or live (Kimi) — chosen explicitly at entry, never inferred. */
 export const GUIDED_MODES = ['demo', 'live'] as const
 export type GuidedMode = (typeof GUIDED_MODES)[number]
