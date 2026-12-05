@@ -97,11 +97,42 @@ test('upload grades the export and analyzes only the wrong reading questions', a
 
   // Analyze per wrong reading question — the run count must equal the
   // reading-wrong count (OD-18: excluded questions never enter analysis).
-  // Each analyze click redirects to /analyze/{reflectionId}?run={runId}; the
-  // run is already complete, so show-feedback hands off to feedback delivery.
+  // Regression (dead Analyze button, 2026-12-05): the click's server action
+  // must hand off to the analyze screen, whose AutoRun owns run minting with
+  // its in-flight feedback and OD-15 retry — never run the analysis inline,
+  // which blocked the POST (and the whole UI) for the provider run's length.
+  // While AutoRun's run-minting POST is held, the URL cannot gain a run
+  // param: if the action still ran the analysis inline, the redirect itself
+  // would arrive already carrying ?run=.
+  let releaseRunPost: () => void = () => {}
+  const runPostReleased = new Promise<void>((resolve) => { releaseRunPost = resolve })
+  let heldRunPost = false
+  await page.route('**/analyze/**', (route) => {
+    if (!heldRunPost && route.request().method() === 'POST') {
+      heldRunPost = true
+      return runPostReleased.then(() => route.continue())
+    }
+    return route.continue()
+  })
+
   const runIds: string[] = []
   for (const n of READING_WRONG) {
+    const analyzePost = page.waitForResponse((r) => r.request().method() === 'POST')
     await page.getByTestId(`analyze-${n}`).click()
+    await analyzePost
+    // The handoff navigates to /analyze/{reflectionId} — and while AutoRun's
+    // run-minting POST is held, the URL cannot gain a run param. If the
+    // action had run the analysis inline (the dead-button bug), the redirect
+    // itself would arrive already carrying ?run=.
+    await expect(page).toHaveURL(/\/analyze\/[^?]*$/)
+    expect(new URL(page.url()).searchParams.get('run')).toBeNull()
+
+    if (n === READING_WRONG[0]) {
+      // AutoRun is minting the run (its POST is held): the in-flight state is
+      // visible. Releasing it lets the run complete and the URL swap to ?run=.
+      await expect(page.getByTestId('autorun-pending')).toBeVisible()
+      releaseRunPost()
+    }
     await expect(page).toHaveURL(/\/analyze\/[^?]+\?run=/)
     const runId = new URL(page.url()).searchParams.get('run')
     expect(runId).toBeTruthy()

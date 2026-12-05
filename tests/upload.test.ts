@@ -9,7 +9,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { eq } from 'drizzle-orm'
 import { createDb } from '../app/db/client'
-import { attempts, items, reflections, uploads } from '../app/db/schema'
+import { attempts, items, uploads } from '../app/db/schema'
 import { getLatestRunForReflection } from '../app/loop/queries'
 import type { Database } from 'better-sqlite3'
 import type { OrbitDatabase } from '../app/db/client'
@@ -20,9 +20,10 @@ import {
   allWrongQuestionsReflected,
   unreflectedWrongQuestions,
   reflectUploadedQuestion,
-  analyzeUploadedQuestion,
+  reflectionToAnalyze,
   UPLOAD_REFLECTION_EXPOSURES,
 } from '../app/upload/uploadActions'
+import { analysisRuns } from '../app/db/schema'
 import { validateUpload, UPLOAD_MAX_BYTES, type ValidatedUpload } from '../app/upload/validateUpload'
 import { classifyReadingRelevance, isReadingScope, type ReadingRelevance } from '../app/upload/readingRelevance'
 
@@ -396,9 +397,7 @@ describe('upload flow — the wrong-only and all-answered gates', () => {
     expect(allWrongQuestionsReflected(uploadId)).toBe(false)
     expect(unreflectedWrongQuestions(uploadId).sort()).toEqual([17, 20])
     const anyWrongItem = wrong[2]!
-    await expect(analyzeUploadedQuestion({ uploadId, itemId: anyWrongItem.itemId, userId: seeded.userId })).rejects.toThrow(
-      /needs a reflection/,
-    )
+    await expect(() => reflectionToAnalyze({ uploadId, itemId: anyWrongItem.itemId })).toThrow(/needs a reflection/)
   })
 
   it('reports zero missing when every wrong question has a reflection', async () => {
@@ -410,32 +409,23 @@ describe('upload flow — the wrong-only and all-answered gates', () => {
     expect(unreflectedWrongQuestions(uploadId)).toEqual([])
   })
 
-  it('runs the analysis spine on each wrong question — run count equals wrong count (D-D)', async () => {
+  it('hands each wrong question off to AutoRun without minting a run (analyze click regression)', async () => {
     const uploadId = await importFixture()
     const wrong = wrongItemIdsOf(uploadId)
     for (const w of wrong) {
       await reflectUploadedQuestion({ uploadId, itemId: w.itemId, userId: seeded.userId, text: `reflection for ${w.questionNumber}` })
     }
-    const runIds: string[] = []
-    for (const w of wrong) {
-      const analyzed = await analyzeUploadedQuestion({ uploadId, itemId: w.itemId, userId: seeded.userId }, )
-      runIds.push(analyzed.runId)
+    // The Analyze click validates and redirects; the analyze screen's AutoRun
+    // owns run minting. A run created here — inside a server action — blocked
+    // the POST for a whole live-provider run with no loading state, so the
+    // button read as dead. The reflection count stays at four and the runs
+    // table stays empty: nothing analyzed behind the click.
+    const reflectionIds = wrong.map((w) => reflectionToAnalyze({ uploadId, itemId: w.itemId }))
+    for (const reflectionId of reflectionIds) {
+      expect(reflectionId).toBeTruthy()
+      expect(getLatestRunForReflection(reflectionId)).toBeUndefined()
     }
-    expect(new Set(runIds).size).toBe(4)
-    expect(new Set(runIds).size).toBe(wrong.length)
-  })
-
-  it('never mints a second run for an already-analyzed wrong question (per-question run dedupe)', async () => {
-    const uploadId = await importFixture()
-    for (const w of wrongItemIdsOf(uploadId)) {
-      await reflectUploadedQuestion({ uploadId, itemId: w.itemId, userId: seeded.userId, text: `reflection for ${w.questionNumber}` })
-    }
-    const wrong = wrongItemIdsOf(uploadId)[0]!
-    const first = await analyzeUploadedQuestion({ uploadId, itemId: wrong.itemId, userId: seeded.userId })
-    const second = await analyzeUploadedQuestion({ uploadId, itemId: wrong.itemId, userId: seeded.userId })
-    expect(second.alreadyRan).toBe(true)
-    expect(second.runId).toBe(first.runId)
-    expect(getLatestRunForReflection(getReflectionIdOf(wrong.itemId))).toBeTruthy()
+    expect(db.select().from(analysisRuns).all()).toHaveLength(0)
   })
 
   it('rejects an analysis of a correct question — no reflection and no run can exist for one (D-D)', async () => {
@@ -444,22 +434,9 @@ describe('upload flow — the wrong-only and all-answered gates', () => {
       await reflectUploadedQuestion({ uploadId, itemId: w.itemId, userId: seeded.userId, text: `reflection for ${w.questionNumber}` })
     }
     const correctItemId = getUploadItems(uploadId).find((item) => !wrongItemIdsOf(uploadId).some((w) => w.itemId === item.itemId))!.itemId
-    await expect(analyzeUploadedQuestion({ uploadId, itemId: correctItemId, userId: seeded.userId })).rejects.toThrow(/not a wrong question/)
+    expect(() => reflectionToAnalyze({ uploadId, itemId: correctItemId })).toThrow(/not a wrong question/)
   })
 })
-
-/** The reflection behind an uploaded item, read straight off the rows. */
-function getReflectionIdOf(itemId: string): string {
-  const attempt = db.select().from(attempts).where(eq(attempts.itemId, itemId)).get()
-  const reflection = attempt
-    ? db.select().from(reflections).where(eq(reflections.attemptId, attempt.id)).get()
-    : undefined
-  if (!reflection) {
-    throw new Error(`no reflection for ${itemId}`)
-  }
-  return reflection.id
-}
-
 // --- OD-18 — the reading-only filter ---------------------------------------
 
 interface StoredMeta {
@@ -536,9 +513,7 @@ describe('OD-18 — the reading-wrong-only gates', () => {
       await expect(
         reflectUploadedQuestion({ uploadId, itemId: excluded.itemId, userId: seeded.userId, text: 'should be refused' }),
       ).rejects.toThrow(/not a wrong question/)
-      await expect(analyzeUploadedQuestion({ uploadId, itemId: excluded.itemId, userId: seeded.userId })).rejects.toThrow(
-        /not a wrong question/,
-      )
+      expect(() => reflectionToAnalyze({ uploadId, itemId: excluded.itemId })).toThrow(/not a wrong question/)
     }
 
     // Reflecting only the reading wrong questions opens the gate.
@@ -547,12 +522,9 @@ describe('OD-18 — the reading-wrong-only gates', () => {
     }
     expect(allWrongQuestionsReflected(uploadId)).toBe(true)
 
-    // The analysis spine runs on reading wrong questions only.
-    const runIds: string[] = []
-    for (const w of wrongItemIdsOf(uploadId)) {
-      const analyzed = await analyzeUploadedQuestion({ uploadId, itemId: w.itemId, userId: seeded.userId })
-      runIds.push(analyzed.runId)
-    }
-    expect(new Set(runIds).size).toBe(2)
+    // The handoff covers the reading wrong questions only — two reflections
+    // handed to AutoRun; run minting happens there, never behind the click.
+    const reflectionIds = wrongItemIdsOf(uploadId).map((w) => reflectionToAnalyze({ uploadId, itemId: w.itemId }))
+    expect(new Set(reflectionIds).size).toBe(2)
   })
 })
