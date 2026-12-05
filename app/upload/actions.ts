@@ -9,7 +9,7 @@
 import { redirect } from 'next/navigation'
 import { requireSession } from '../loop/guards'
 import { getUpload } from './uploadImport'
-import { analyzeUploadedQuestion, getReflectionForUploadItem, processUpload, reflectUploadedQuestion } from './uploadActions'
+import { reflectionToAnalyze, processUpload, reflectUploadedQuestion } from './uploadActions'
 
 /** The upload form's action: validate, grade, and import; then show results. */
 export async function uploadAction(formData: FormData): Promise<void> {
@@ -53,14 +53,12 @@ export async function analyzeUploadAction(formData: FormData): Promise<void> {
   const itemId = requireString(formData, 'itemId')
   requireOwnedUpload(uploadId, session.userId)
   try {
-    const analyzed = await analyzeUploadedQuestion({ uploadId, itemId, userId: session.userId })
-    const reflectionId = getReflectionForUploadItem(itemId)
-    if (!reflectionId) {
-      throw new Error(`Item "${itemId}" has no reflection to analyze`)
-    }
-    // The existing analyze screen owns the run's lifecycle from here: AutoRun
-    // minting, OD-15 retry on failure, delivery to feedback.
-    redirect(`/analyze/${reflectionId}?run=${analyzed.runId}`)
+    // Validate and hand off — the analyze screen's AutoRun mints the run there,
+    // with its in-flight feedback and OD-15 retry. Running the analysis inline
+    // here blocked this server-action POST for a whole live-provider run with
+    // no loading state, so the button read as dead (2026-12-05 production repro).
+    const reflectionId = reflectionToAnalyze({ uploadId, itemId })
+    redirect(`/analyze/${reflectionId}`)
   } catch (error) {
     // Next's redirect throws a special error to navigate — it must pass through.
     if (isRedirect(error)) {

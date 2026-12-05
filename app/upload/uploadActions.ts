@@ -9,18 +9,18 @@
  *  - exposure stamping: uploaded reflections were never elicited in the loop,
  *    so all three exposures are NOT_COLLECTED — the honest enum value
  *    (reflections.ts's locked semantics: blank means NOT_COLLECTED);
- *  - per-question run dedupe (getLatestRunForReflection) so a refresh or a
- *    double-submit cannot mint duplicate runs;
+ *  - the analyze handoff: an Analyze click validates the preconditions and
+ *    redirects to the analyze screen, whose AutoRun owns run minting and the
+ *    per-question run dedupe — a server action must never block on a live
+ *    provider run;
  *  - idempotent import via importUpload's keyed dedupe.
  */
 import { randomUUID } from 'node:crypto'
 import { eq } from 'drizzle-orm'
 import { ActionError, expectString } from '../actions/validate'
 import { submitReflection } from '../actions/reflections'
-import { runAnalysis } from '../actions/runs'
 import { getDb } from '../db/client'
 import { attempts, reflections } from '../db/schema'
-import { getLatestRunForReflection } from '../loop/queries'
 import { readingRelevanceOf, isReadingScope, type ReadingRelevance } from './readingRelevance'
 import { importUpload, getUpload, getUploadItems, type ImportUploadResult } from './uploadImport'
 import { validateUpload, type ValidatedUpload } from './validateUpload'
@@ -116,16 +116,15 @@ export async function reflectUploadedQuestion(input: {
 }
 
 /**
- * The wrong-only analysis gate, server-side: runs the analysis spine for one
- * wrong question's reflection — but only when the question is a wrong one of
- * this upload, every wrong question has a reflection, and no run exists yet
- * (the same once-per-reflection dedupe ensureRunAction applies).
+ * The reflection an Analyze click hands off to, enforcing every precondition
+ * the click promised — a wrong question of this upload, the all-answered
+ * gate, an imported attempt, a stored reflection — WITHOUT starting the run.
+ * Run minting belongs to the analyze screen's AutoRun (in-flight feedback,
+ * OD-15 retry); running the analysis inside a server action blocked the POST
+ * for a whole live-provider run with no loading state, so the button read as
+ * dead (2026-12-05 production repro).
  */
-export async function analyzeUploadedQuestion(input: {
-  uploadId: string
-  itemId: string
-  userId: string
-}): Promise<{ runId: string; alreadyRan: boolean }> {
+export function reflectionToAnalyze(input: { uploadId: string; itemId: string }): string {
   const wrongItemIds = wrongItemIdsOf(input.uploadId)
   const questionNumber = [...wrongItemIds.entries()].find(([, itemId]) => itemId === input.itemId)?.[0]
   if (questionNumber === undefined) {
@@ -142,21 +141,7 @@ export async function analyzeUploadedQuestion(input: {
   if (!reflection) {
     throw new ActionError(`Item "${input.itemId}" has no reflection to analyze`)
   }
-  const existing = getLatestRunForReflection(reflection.id)
-  if (existing) {
-    return { runId: existing.id, alreadyRan: true }
-  }
-  const runId = await runAnalysis({ reflectionId: reflection.id })
-  return { runId, alreadyRan: false }
-}
-
-/** Fresh reflection id for a wrong question's attempt, when one exists. */
-export function getReflectionForUploadItem(itemId: string): string | undefined {
-  const attempt = getDb().select().from(attempts).where(eq(attempts.itemId, itemId)).get()
-  if (!attempt) {
-    return undefined
-  }
-  return getDb().select().from(reflections).where(eq(reflections.attemptId, attempt.id)).get()?.id
+  return reflection.id
 }
 
 /** The wrong question's attempt for an item, when one exists. */
