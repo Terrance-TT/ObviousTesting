@@ -1,10 +1,12 @@
 /**
- * Landing: what this study is, how to begin, and how to leave. Plain language
+ * Landing: the upload of a finished test is the primary action (OD-17), with
+ * what this study is, how to begin, and how to leave below it. Plain language
  * throughout — the first participants are Adam and friends, not a panel.
  */
 import { deleteDataAction } from './loop/actions'
 import { getLiveSession } from './loop/session'
 import { getRelease } from './db/items'
+import { UploadZone } from './components/UploadZone'
 
 export const dynamic = 'force-dynamic'
 
@@ -29,7 +31,20 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ d
         </p>
       )}
 
-      <section className="mt-8 rounded-lg border border-stone-200 bg-white p-6">
+      {/* OD-17 — the upload zone sits at the top: it is the product's primary
+          action. Finished a test on DragonPrep? Drop its JSON export here. */}
+      <section className="mt-8 rounded-lg border border-stone-200 bg-stone-50 p-6">
+        <h2 className="font-medium">Upload your test</h2>
+        <p className="mt-2 text-sm text-stone-600">
+          Finished a full practice test on DragonPrep? Upload its JSON export and get feedback on the questions you
+          missed.
+        </p>
+        <div className="mt-4">
+          <UploadZone />
+        </div>
+      </section>
+
+      <section className="mt-6 rounded-lg border border-stone-200 bg-white p-6">
         <h2 className="font-medium">Take part</h2>
         <p className="mt-2 text-sm text-stone-600">
           About {release.boundaryItems.length} practice questions in {new Set(release.boundaryItems.map((i) => i.pairId)).size}{' '}

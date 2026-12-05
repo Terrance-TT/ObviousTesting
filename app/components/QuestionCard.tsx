@@ -20,6 +20,9 @@ export interface QuestionCardProps {
   /** U04 (S4): the saved revision's letter, marked alongside the original (brief §5 completion). */
   revisedLetter?: string
   revisedNote?: string
+  /** OD-17: the correct key's letter, marked read-only (results-screen context). */
+  correctLetter?: string
+  correctNote?: string
   /** Prefix for option testids (e.g. "item-context" → item-context-option-A). Default is the answer screen's option-*. */
   testIdPrefix?: string
   provenance: {
@@ -39,6 +42,8 @@ export function QuestionCard({
   selectionNote,
   revisedLetter,
   revisedNote,
+  correctLetter,
+  correctNote,
   testIdPrefix = '',
   provenance,
 }: QuestionCardProps) {
@@ -57,6 +62,7 @@ export function QuestionCard({
           const isInteractive = answerFieldName !== undefined
           const isSelected = letter === selectedLetter
           const isRevised = letter === revisedLetter
+          const isKey = letter === correctLetter
           const optionTestId = `${testIdPrefix}option-${letter}`
           if (!isInteractive) {
             // Read-only reference (OD-12): no inputs; the student's selection is marked.
@@ -65,15 +71,17 @@ export function QuestionCard({
                 key={letter}
                 data-testid={optionTestId}
                 data-selected={isSelected || undefined}
+                data-correct={isKey || undefined}
                 className={`flex items-start gap-3 rounded-md border p-3 text-sm ${
-                  isSelected ? 'border-accent bg-accent/5' : isRevised ? 'border-pine bg-pine/5' : 'border-stone-200'
+                  isSelected ? 'border-accent bg-accent/5' : isKey ? 'border-pine bg-pine/5' : isRevised ? 'border-pine bg-pine/5' : 'border-stone-200'
                 }`}
               >
                 <span>
                   <span className="font-medium">{letter}.</span> {option}
                 </span>
                 {isSelected && <span className="ml-auto text-xs font-medium text-accent">{selectionNote ?? 'Your answer'}</span>}
-                {isRevised && !isSelected && (
+                {isKey && <span className={`text-xs font-medium text-pine ${isSelected ? '' : 'ml-auto'}`}>{correctNote ?? 'Correct answer'}</span>}
+                {isRevised && !isSelected && !isKey && (
                   <span className="ml-auto text-xs font-medium text-pine">{revisedNote ?? 'Saved revision'}</span>
                 )}
               </div>

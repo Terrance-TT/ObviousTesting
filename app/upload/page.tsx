@@ -1,10 +1,11 @@
 /**
- * OD-16 — the upload screen: one file input, session-guarded, behind consent.
- * Rejections (non-JSON, oversize, missing fields — each named) land back here
- * as an inline message and the student retries; nothing is imported on reject.
+ * OD-16 — the upload screen: the shared drop zone, session-guarded, behind
+ * consent. OD-17 moved the zone markup into the shared UploadZone component
+ * (also on the front page); this route stays for direct links and shows any
+ * rejection message inline — the shared action redirects rejections here.
  */
 import { requireSession } from '../loop/guards'
-import { uploadAction } from './actions'
+import { UploadZone } from '../components/UploadZone'
 import SessionBadge from '../components/SessionBadge'
 
 export const dynamic = 'force-dynamic'
@@ -28,23 +29,9 @@ export default async function Upload({ searchParams }: { searchParams: Promise<{
         </p>
       ) : null}
 
-      <form action={uploadAction} className="mt-6 space-y-4">
-        <input
-          type="file"
-          name="file"
-          accept=".json,application/json"
-          required
-          data-testid="upload-file"
-          className="block w-full rounded-md border border-stone-300 bg-white p-2 text-sm file:mr-3 file:rounded file:border-0 file:bg-stone-100 file:px-3 file:py-1"
-        />
-        <button
-          type="submit"
-          data-testid="upload-submit"
-          className="rounded-md bg-accent px-4 py-2 text-sm font-medium text-white hover:opacity-90"
-        >
-          Upload and grade
-        </button>
-      </form>
+      <div className="mt-6">
+        <UploadZone />
+      </div>
     </main>
   )
 }

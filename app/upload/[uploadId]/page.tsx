@@ -18,6 +18,7 @@ import { attempts, reflections } from '../../db/schema'
 import { getUpload, getUploadItems } from '../uploadImport'
 import { allWrongQuestionsReflected, unreflectedWrongQuestions } from '../uploadActions'
 import { analyzeUploadAction, reflectUploadAction } from '../actions'
+import { QuestionCard } from '../../components/QuestionCard'
 import SessionBadge from '../../components/SessionBadge'
 
 export const dynamic = 'force-dynamic'
@@ -27,6 +28,24 @@ interface QuestionMeta {
   questionNumber: number
   domain: string
   difficulty: string | null
+}
+
+/**
+ * OD-17 — the display context one wrong question renders alongside its
+ * reflection form: what the student saw and did, off the stored item and
+ * attempt rows (display-only; no schema or validator change).
+ */
+interface QuestionContext {
+  stimulus: string
+  stem: string
+  options: string[]
+  answerKey: string
+  selected: string | null
+  provenance: {
+    itemVersion: string
+    rightsStatus: string
+    rightsStatusVerbatim: string
+  }
 }
 
 export default async function UploadResults({
@@ -54,6 +73,7 @@ export default async function UploadResults({
   // The three groups, off the stored rows: an item's attempt holds the grade.
   const correct: Array<QuestionMeta> = []
   const wrong: Array<QuestionMeta> = []
+  const contextByItemId = new Map<string, QuestionContext>()
   for (const item of itemsRows) {
     const meta = metadata.find((m) => m.itemId === item.itemId)
     if (!meta) {
@@ -61,6 +81,18 @@ export default async function UploadResults({
     }
     const attempt = getDb().select().from(attempts).where(eq(attempts.itemId, item.itemId)).get()
     ;(attempt?.isCorrect === 1 ? correct : wrong).push(meta)
+    contextByItemId.set(meta.itemId, {
+      stimulus: item.stimulus,
+      stem: item.stem,
+      options: JSON.parse(item.options) as string[],
+      answerKey: item.answerKey,
+      selected: attempt?.selected ?? null,
+      provenance: {
+        itemVersion: item.itemVersion,
+        rightsStatus: item.rightsStatus,
+        rightsStatusVerbatim: item.rightsStatusVerbatim,
+      },
+    })
   }
   const notCaptured = captureErrors
     .map((e) => e.questionNumber)
@@ -127,6 +159,7 @@ export default async function UploadResults({
                   key={meta.itemId}
                   uploadId={uploadId}
                   meta={meta}
+                  context={contextByItemId.get(meta.itemId)}
                   storedReflection={reflectionTextByItemId.get(meta.itemId)}
                   analysisLocked={!allReflected}
                   missingCount={missing.length}
@@ -164,16 +197,18 @@ export default async function UploadResults({
   )
 }
 
-/** One wrong question: its detail, its reflection form, its analysis button. */
+/** One wrong question: its context, its reflection form, its analysis button. */
 function WrongQuestionRow({
   uploadId,
   meta,
+  context,
   storedReflection,
   analysisLocked,
   missingCount,
 }: {
   uploadId: string
   meta: QuestionMeta
+  context: QuestionContext | undefined
   storedReflection: string | undefined
   analysisLocked: boolean
   missingCount: number
@@ -184,6 +219,21 @@ function WrongQuestionRow({
         Question {meta.questionNumber} — {meta.domain}
         {meta.difficulty ? ` · ${meta.difficulty}` : ''}
       </p>
+      {/* OD-17 — what the student saw and did, to anchor the reflection. The
+          student's pick and the correct key are marked on the options. */}
+      {context ? (
+        <div className="mt-3" data-testid={`wrong-context-${meta.questionNumber}`}>
+          <QuestionCard
+            stimulus={context.stimulus}
+            stem={context.stem}
+            options={context.options}
+            selectedLetter={context.selected ?? undefined}
+            correctLetter={context.answerKey}
+            testIdPrefix={`wrong-context-${meta.questionNumber}-`}
+            provenance={context.provenance}
+          />
+        </div>
+      ) : null}
       {storedReflection ? (
         <p className="mt-2 rounded-md bg-stone-50 p-2 text-sm text-stone-700" data-testid={`stored-reflection-${meta.questionNumber}`}>
           <span className="font-medium">Your reflection:</span> {storedReflection}

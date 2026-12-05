@@ -9,64 +9,14 @@
  * → reflect per wrong question → analysis per wrong question → feedback,
  * asserting the run count equals the wrong count (4). The loop ends at
  * feedback for uploaded questions — no probe or matched-fresh dead links.
+ * OD-17: each wrong-question card also shows the question's context — the
+ * passage, the stem, the options — with both the student's pick and the
+ * correct key marked.
  */
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { expect, test, type Page } from '@playwright/test'
-
-const WRONG = [5, 15, 17, 20]
-
-/** A DragonPrep-1.0-shaped export with the fixture adapter's answer key. */
-function fixtureExport(): string {
-  const numbers = Array.from({ length: 27 }, (_, i) => i + 1).filter((n) => n !== 25)
-  const questions = numbers.map((n) => {
-    const correctAnswer = 'B'
-    const studentAnswer = WRONG.includes(n) ? 'A' : 'B'
-    return {
-      section: 'Reading and Writing',
-      moduleIndex: 1,
-      questionNumber: n,
-      domain: 'Vocabulary',
-      studentAnswer,
-      correctAnswer,
-      isCorrect: studentAnswer === correctAnswer,
-      passageText: `Synthetic passage for e2e question ${n}.`,
-      stem: `Which choice completes e2e question ${n}?`,
-      options: [
-        { label: 'A', text: `first choice of e2e question ${n}` },
-        { label: 'B', text: `second choice of e2e question ${n}` },
-        { label: 'C', text: `third choice of e2e question ${n}` },
-        { label: 'D', text: `fourth choice of e2e question ${n}` },
-      ],
-      captureStatus: 'ok',
-      rationaleText: 'The synthetic passage states the opposite of the chosen option.',
-      difficulty: 'Easy',
-    }
-  })
-  return JSON.stringify({
-    schemaVersion: '1.0',
-    capturedAt: '2026-12-05T00:00:00.000Z',
-    source: 'sat.dragonprep.com',
-    test: {
-      name: 'E2E DragonPrep practice test',
-      takenAt: null,
-      summary: { totalQuestions: 27, correct: 23, incorrect: 4 },
-    },
-    questions,
-    errors: [{ questionNumber: 25, moduleIndex: 1, captureStatus: 'timeout' }],
-  })
-}
-
-async function consentAs(page: Page, alias: string): Promise<void> {
-  await page.goto('/')
-  await page.getByTestId('begin-link').click()
-  await expect(page.getByTestId('consent-form')).toBeVisible()
-  await page.getByTestId('consent-alias').fill(alias)
-  await page.getByTestId('age-18-plus').check()
-  await page.getByTestId('consent-checkbox').check()
-  await page.getByTestId('consent-submit').click()
-  await expect(page).toHaveURL(/\/begin$/)
-}
+import { expect, test } from '@playwright/test'
+import { WRONG, consentAs, fixtureExport } from './uploadFixture'
 
 test('upload grades the export and analyzes only the wrong reading questions', async ({ page }) => {
   await consentAs(page, 'Upload E2E')
@@ -87,6 +37,31 @@ test('upload grades the export and analyzes only the wrong reading questions', a
   for (const n of WRONG) {
     await expect(page.getByTestId(`wrong-${n}`)).toBeVisible()
   }
+
+  // OD-17 — a wrong question's card shows the question's context: the passage,
+  // the stem, and the options with both answers marked, clearly distinguished
+  // (the student picked A; the key is B on this fixture).
+  for (const n of WRONG) {
+    const card = page.getByTestId(`wrong-${n}`)
+    await expect(card.getByTestId('question-stimulus')).toContainText(`Synthetic passage for e2e question ${n}.`)
+    await expect(card.getByTestId('question-stem')).toContainText(`Which choice completes e2e question ${n}?`)
+    for (const [letter, text] of [
+      ['A', `first choice of e2e question ${n}`],
+      ['B', `second choice of e2e question ${n}`],
+      ['C', `third choice of e2e question ${n}`],
+      ['D', `fourth choice of e2e question ${n}`],
+    ] as const) {
+      await expect(card.getByTestId(`wrong-context-${n}-option-${letter}`)).toContainText(text)
+    }
+    await expect(card.getByTestId(`wrong-context-${n}-option-A`)).toHaveAttribute('data-selected')
+    await expect(card.getByTestId(`wrong-context-${n}-option-A`)).toContainText('Your answer')
+    await expect(card.getByTestId(`wrong-context-${n}-option-B`)).toHaveAttribute('data-correct')
+    await expect(card.getByTestId(`wrong-context-${n}-option-B`)).toContainText('Correct answer')
+    // The marks do not bleed onto the untouched options.
+    await expect(card.getByTestId(`wrong-context-${n}-option-C`)).not.toHaveAttribute('data-selected')
+    await expect(card.getByTestId(`wrong-context-${n}-option-C`)).not.toHaveAttribute('data-correct')
+  }
+
   await expect(page.getByTestId('correct-list')).toContainText('22')
   // Correct questions offer no reflection form — only wrong ones do.
   expect(await page.locator('[data-testid^="reflection-input-"]').count()).toBe(4)
