@@ -57,11 +57,19 @@ export function createGuidedSession(input: {
   mode: GuidedMode
   policyVersion: string
   item: { itemId: string; itemAlias: string }
+  /**
+   * OD-14: the analysis run this walkthrough derives from. Set at insert —
+   * the no-update trigger pins the column, so there is no later write path.
+   * Null (omitted) for demo sessions. The item for a run-keyed session comes
+   * from the run's reflection's attempt, never a request body.
+   */
+  runId?: string
 }): GuidedSessionRow {
   forbidClientTimestamps(input, 'createGuidedSession')
   const userId = expectString(input.userId, 'userId')
   const sessionId = expectString(input.sessionId, 'sessionId')
   const mode = expectEnum(input.mode, ['demo', 'live'] as const, 'mode') as GuidedMode
+  const runId = input.runId === undefined ? null : expectString(input.runId, 'runId')
 
   const db = getDb()
   const item = db.select().from(items).where(eq(items.itemId, input.item.itemId)).get()
@@ -77,6 +85,7 @@ export function createGuidedSession(input: {
         id,
         userId,
         sessionId,
+        runId,
         itemId: input.item.itemId,
         itemAlias: input.item.itemAlias,
         mode,

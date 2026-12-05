@@ -141,6 +141,9 @@ CREATE TABLE IF NOT EXISTS guided_sessions (
   id TEXT PRIMARY KEY,
   user_id TEXT NOT NULL REFERENCES users(id),
   session_id TEXT NOT NULL REFERENCES sessions(id),
+  -- OD-14: the run this walkthrough derives from. Nullable (demo sessions have
+  -- no run); set at insert and pinned by the no-update trigger below.
+  run_id TEXT REFERENCES analysis_runs(id),
   item_id TEXT NOT NULL REFERENCES items(item_id),
   item_alias TEXT NOT NULL,
   mode TEXT NOT NULL CHECK (mode IN ('demo', 'live')),
@@ -273,6 +276,7 @@ WHEN NOT (
    NEW.id IS OLD.id
    AND NEW.user_id IS OLD.user_id
    AND NEW.session_id IS OLD.session_id
+   AND NEW.run_id IS OLD.run_id
    AND NEW.item_id IS OLD.item_id
    AND NEW.item_alias IS OLD.item_alias
    AND NEW.mode IS OLD.mode
@@ -359,6 +363,7 @@ END;
 const MIGRATED_COLUMNS: Array<{ table: string; name: string; ddl: string }> = [
   { table: 'analysis_runs', name: 'observed_err', ddl: 'TEXT' },
   { table: 'attempts', name: 'session_id', ddl: 'TEXT REFERENCES sessions(id)' },
+  { table: 'guided_sessions', name: 'run_id', ddl: 'TEXT REFERENCES analysis_runs(id)' },
 ]
 
 function applyMigratedColumns(sqlite: Database.Database): void {

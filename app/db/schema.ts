@@ -165,6 +165,12 @@ export const guidedSessions = sqliteTable('guided_sessions', {
   userId: text('user_id').notNull(),
   /** The consenting session that opened this walkthrough (attempts.session_id precedent). */
   sessionId: text('session_id').notNull(),
+  /**
+   * OD-14: the analysis run this walkthrough was derived from — set at insert
+   * and immutable by trigger, like every other structural column. Null for
+   * demo sessions, which derive from the U04 fixture instead of a run.
+   */
+  runId: text('run_id'),
   /** The served item — B23 for the U04 walkthrough; never rewritten per item identity. */
   itemId: text('item_id').notNull(),
   /** The brief's contract id, stamped alongside the stored item (D1: alias, not a rewrite). */
