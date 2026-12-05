@@ -27,6 +27,7 @@
     "xlsx": "^0.18.5"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.13.0",
     "@playwright/test": "^1.65.2",
     "@types/better-sqlite3": "^7.6.13",
     "@types/node": "^20.14.0",
