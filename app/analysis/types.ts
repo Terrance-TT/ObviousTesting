@@ -79,6 +79,10 @@ export interface FeedbackDraft {
 }
 
 export interface AnalyzeInput {
+  /** Set by runAnalysis; the e2e chaos adapter uses it to count failed runs
+   * for this reflection from the database (see app/analysis/e2eChaos.ts).
+   * Optional metadata — real adapters never read it. */
+  reflectionId?: string
   reflectionText: string
   item: ItemRow
   selected: string

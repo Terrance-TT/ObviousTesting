@@ -46,6 +46,7 @@ export async function runAnalysis(input: RunAnalysisInput): Promise<string> {
   let draft: RunDraft
   try {
     draft = await (input.adapter ?? resolveAnalysisAdapter().adapter).analyze({
+      reflectionId,
       reflectionText: reflection.text ?? '',
       item,
       selected: attempt.selected ?? '',

@@ -22,7 +22,7 @@ import { deleteAccount } from '../actions/account'
 import { getDb } from '../db/client'
 import { items } from '../db/schema'
 import { canDisplay } from '../db/items'
-import { getLatestRunForReflection, getRunBaselineAttempt } from './queries'
+import { getLatestRunForReflection, getRunById, getRunBaselineAttempt } from './queries'
 import { requireOwnedAttempt, requireOwnedReflection, requireOwnedRun, requireSession } from './guards'
 import { CONSENT_VERSION } from './constants'
 import { clearSessionCookie, getLiveSession, setSessionCookie } from './session'
@@ -109,15 +109,30 @@ export async function ensureRunAction(reflectionId: string): Promise<string> {
   return runAnalysis({ reflectionId })
 }
 
-/** Retry a failed analysis as a new run that supersedes the failed one. */
-export async function retryRunAction(formData: FormData): Promise<void> {
+/**
+ * One retry attempt of a failed analysis (OD-15): a new run that supersedes
+ * the failed one — the failed run stays an immutable record. Unlike the old
+ * redirect-based form action, this returns the outcome so the client's
+ * auto-resume loop can decide between navigating (complete) and retrying
+ * again (failed) without a page load.
+ */
+export interface RetryRunAttemptResult {
+  runId: string
+  status: 'complete' | 'failed'
+  error: string | null
+}
+
+export async function retryRunOnceAction(reflectionId: string, failedRunId: string): Promise<RetryRunAttemptResult> {
   const session = await requireSession()
-  const reflectionId = requireField(formData, 'reflectionId')
-  const failedRunId = requireField(formData, 'failedRunId')
   requireOwnedReflection(reflectionId, session.userId)
   requireOwnedRun(failedRunId, session.userId)
   const runId = await runAnalysis({ reflectionId, supersedesRunId: failedRunId })
-  redirect(`/analyze/${reflectionId}?run=${runId}`)
+  const row = getRunById(runId)
+  return {
+    runId,
+    status: row?.status === 'failed' ? 'failed' : 'complete',
+    error: row?.error ?? null,
+  }
 }
 
 /**
