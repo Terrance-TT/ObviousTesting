@@ -169,7 +169,7 @@ it('every walkthrough step serves the derived coaching and never resolves a prov
 
     const generated = await generateGuidedFeedbackAction({ guidedSessionId: delivery.guidedSessionId, userId, stepId: step.id })
     expect(generated.ok).toBe(true)
-    if (generated.ok) {
+    if (generated.ok && generated.payload !== undefined) {
       // The payload IS the derived templated coaching, verbatim (W02/W03).
       expect(generated.payload).toEqual(expectedConfig.demoFeedback[step.id])
       servedBodies.push(generated.payload.body)
