@@ -48,7 +48,33 @@ CREATE TABLE IF NOT EXISTS items (
   item_version TEXT NOT NULL,
   coding_version TEXT NOT NULL,
   provisionality TEXT NOT NULL CHECK (provisionality = 'original-unvalidated'),
-  release_version TEXT NOT NULL
+  release_version TEXT NOT NULL,
+  upload_id TEXT REFERENCES uploads(id)
+);
+
+-- OD-16: one row per uploaded test export. Every export-carried field
+-- (source, export_captured_at, the summary counts) is recorded verbatim as
+-- third-party provenance; Orbit's own grading lives in the derived counts.
+CREATE TABLE IF NOT EXISTS uploads (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users(id),
+  session_id TEXT NOT NULL REFERENCES sessions(id),
+  source TEXT NOT NULL,
+  schema_version TEXT NOT NULL,
+  test_name TEXT NOT NULL,
+  export_captured_at TEXT NOT NULL,
+  content_sha256 TEXT NOT NULL,
+  summary_total_questions INTEGER NOT NULL,
+  summary_correct INTEGER NOT NULL,
+  summary_incorrect INTEGER NOT NULL,
+  captured_count INTEGER NOT NULL,
+  correct_count INTEGER NOT NULL,
+  wrong_count INTEGER NOT NULL,
+  flag_mismatches TEXT NOT NULL,
+  capture_errors TEXT NOT NULL,
+  unknown_fields TEXT NOT NULL,
+  question_metadata TEXT NOT NULL,
+  created_at TEXT NOT NULL
 );
 
 CREATE TABLE IF NOT EXISTS attempts (
@@ -364,6 +390,7 @@ const MIGRATED_COLUMNS: Array<{ table: string; name: string; ddl: string }> = [
   { table: 'analysis_runs', name: 'observed_err', ddl: 'TEXT' },
   { table: 'attempts', name: 'session_id', ddl: 'TEXT REFERENCES sessions(id)' },
   { table: 'guided_sessions', name: 'run_id', ddl: 'TEXT REFERENCES analysis_runs(id)' },
+  { table: 'items', name: 'upload_id', ddl: 'TEXT REFERENCES uploads(id)' },
 ]
 
 function applyMigratedColumns(sqlite: Database.Database): void {
@@ -428,6 +455,13 @@ function applyUniqueIndexes(sqlite: Database.Database): void {
       'analysis_runs holds more than one initial complete run for some reflection — reconcile the duplicates by hand; the one-run-per-reflection index cannot be created over them',
     )
   }
+
+  // OD-16: the re-upload dedupe key. One upload row per identical file
+  // content per student — an idempotent retry rejoins this row instead of
+  // importing a second copy of the test.
+  sqlite.exec(
+    'CREATE UNIQUE INDEX IF NOT EXISTS uploads_one_per_student_content ON uploads(user_id, content_sha256)',
+  )
 }
 
 /** Applies the DDL to a connection. Safe to call more than once. */

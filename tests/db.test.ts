@@ -18,6 +18,7 @@ import {
   probeTurns,
   reflections,
   sessions,
+  uploads,
   users,
 } from '../app/db/schema'
 import { freshStore } from './helpers'
@@ -83,13 +84,33 @@ describe('operational schema', () => {
   it('round-trips every table through the Drizzle definitions', () => {
     const ids = seedBaseline()
     seedRun(ids.reflectionId)
+    // The OD-16 upload path round-trips: one uploads row and an item it owns
+    // (nullable items.upload_id), alongside the release-backed item above.
+    db.insert(uploads)
+      .values({ id: 'upl1', userId: 'u1', sessionId: 's1', source: 'sat.dragonprep.com', schemaVersion: '1.0', testName: 'Uploaded test', exportCapturedAt: '2026-12-02T00:00:00Z', contentSha256: 'uploadhash', summaryTotalQuestions: 2, summaryCorrect: 1, summaryIncorrect: 1, capturedCount: 2, correctCount: 1, wrongCount: 1, flagMismatches: '[]', captureErrors: '[]', unknownFields: '[]', questionMetadata: '[{"itemId":"upld_uploaditem1","questionNumber":1}]', createdAt: '2026-12-02T00:06:00Z' })
+      .run()
+    db.insert(items)
+      .values({
+        itemId: 'upld_uploaditem1', pairId: 'upld-unpaired-upld_uploaditem1', boundaryTested: 'none (uploaded question)',
+        stem: 'us', stimulus: 'ut', options: '["a","b"]', answerKey: 'A', focusOption: null,
+        rightsStatus: 'user-provided', rightsStatusVerbatim: 'v', contentSha256: 'uh',
+        itemVersion: '1.0', codingVersion: 'upload-1.0', provisionality: 'original-unvalidated', releaseVersion: 'upload-1.0', uploadId: 'upl1',
+      })
+      .run()
 
     expect(db.select().from(users).all().length).toBe(1)
     expect(db.select().from(sessions).all().length).toBe(1)
-    expect(db.select().from(items).all().length).toBe(1)
+    expect(db.select().from(items).all().length).toBe(2)
     expect(db.select().from(attempts).all().length).toBe(1)
     expect(db.select().from(reflections).all().length).toBe(1)
     expect(db.select().from(analysisRuns).all().length).toBe(1)
+    expect(db.select().from(uploads).all().length).toBe(1)
+
+    // The OD-16 provenance edge: the uploaded item carries its upload's id;
+    // the release-backed item's upload_id is null.
+    const uploadedItem = db.select().from(items).where(eq(items.itemId, 'upld_uploaditem1')).get()
+    expect(uploadedItem?.uploadId).toBe('upl1')
+    expect(db.select().from(items).where(eq(items.itemId, 'B01')).get()?.uploadId).toBeNull()
 
     // The OD-10 attribution edge: the attempt carries its session.
     const attempt = db.select().from(attempts).where(eq(attempts.id, 'a1')).get()

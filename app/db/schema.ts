@@ -51,6 +51,49 @@ export const items = sqliteTable('items', {
   provisionality: text('provisionality').notNull(),
   /** Which release this row came from — the release's semver is the sole version authority. */
   releaseVersion: text('release_version').notNull(),
+  /** OD-16: set only on items imported from a student's uploaded test export.
+   * Null for release-backed items; a non-null uploadId is the provenance marker. */
+  uploadId: text('upload_id'),
+})
+
+/**
+ * OD-16: one row per uploaded test export. The export's own stamps and labels
+ * (source, capturedAt, DragonPrep domain labels) are recorded verbatim as
+ * third-party provenance — they are never Orbit clock readings or taxonomy
+ * codings, so nothing downstream may read them as either.
+ */
+export const uploads = sqliteTable('uploads', {
+  id: text('id').primaryKey(),
+  userId: text('user_id').notNull(),
+  /** The consenting session that made the upload (OD-10 attribution root). */
+  sessionId: text('session_id').notNull(),
+  /** The exporter's identity, verbatim (e.g. "sat.dragonprep.com"). */
+  source: text('source').notNull(),
+  /** The export schema version this file validated against ("1.0" today). */
+  schemaVersion: text('schema_version').notNull(),
+  testName: text('test_name').notNull(),
+  /** The export's own capture stamp, verbatim — provenance, not a clock stamp. */
+  exportCapturedAt: text('export_captured_at').notNull(),
+  /** SHA-256 of the uploaded file's bytes — the re-upload dedupe key. */
+  contentSha256: text('content_sha256').notNull(),
+  /** The export's own summary, verbatim — accepted and shown, never graded on. */
+  summaryTotalQuestions: integer('summary_total_questions').notNull(),
+  summaryCorrect: integer('summary_correct').notNull(),
+  summaryIncorrect: integer('summary_incorrect').notNull(),
+  /** Grading, re-derived server-side over captured ok Reading-and-Writing questions. */
+  capturedCount: integer('captured_count').notNull(),
+  correctCount: integer('correct_count').notNull(),
+  wrongCount: integer('wrong_count').notNull(),
+  /** JSON — question numbers where the exporter's isCorrect flag disagrees with the re-derived grade. */
+  flagMismatches: text('flag_mismatches').notNull(),
+  /** JSON — the export's errors[] verbatim (failed captures). */
+  captureErrors: text('capture_errors').notNull(),
+  /** JSON — unknown-field paths, tolerated and recorded, never dropped (D2). */
+  unknownFields: text('unknown_fields').notNull(),
+  /** JSON — per-question display metadata (item id, question number, domain,
+   * difficulty) — the join key between the upload's grading and its imported items. */
+  questionMetadata: text('question_metadata').notNull(),
+  createdAt: text('created_at').notNull(),
 })
 
 export const attempts = sqliteTable('attempts', {
@@ -238,6 +281,7 @@ export const guidedRevisionEvents = sqliteTable('guided_revision_events', {
 
 export type UserRow = typeof users.$inferSelect
 export type SessionRow = typeof sessions.$inferSelect
+export type UploadRow = typeof uploads.$inferSelect
 export type ItemRow = typeof items.$inferSelect
 export type AttemptRow = typeof attempts.$inferSelect
 export type ReflectionRow = typeof reflections.$inferSelect

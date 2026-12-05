@@ -29,7 +29,7 @@ beforeEach(async () => {
     .values({
       itemId: 'B01', pairId: 'PAIR-1', boundaryTested: 'OP', stem: 's', stimulus: 't', options: '["a","b"]',
       answerKey: 'A', focusOption: null, rightsStatus: 'research-original', rightsStatusVerbatim: 'v',
-      contentSha256: 'h', itemVersion: '0.3.0', codingVersion: '0.1', provisionality: 'original-unvalidated', releaseVersion: '1.0.0',
+      contentSha256: 'h', itemVersion: '0.3.0', codingVersion: '0.1', provisionality: 'original-unvalidated', releaseVersion: '1.0.0', uploadId: null,
     })
     .run()
   // The run's input_id is the reflection id — the FK chain reflections →

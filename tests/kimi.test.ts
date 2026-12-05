@@ -40,6 +40,7 @@ const item = {
   codingVersion: '0.1',
   provisionality: 'original-unvalidated',
   releaseVersion: '1.0.0',
+  uploadId: null,
 }
 
 function input(): AnalyzeInput {

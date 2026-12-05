@@ -74,6 +74,14 @@ export default async function Begin() {
           </form>
         ))}
       </div>
+
+      <p className="mt-8 text-sm text-stone-600">
+        Finished a full practice test on DragonPrep?{' '}
+        <a href="/upload" data-testid="upload-link" className="font-medium underline">
+          Upload its JSON export
+        </a>{' '}
+        and get feedback on the questions you missed.
+      </p>
     </main>
   )
 }
