@@ -3,10 +3,24 @@
  * (the sample fixture's shape — 26 captured of 27 summarized, Q25 timed out,
  * four wrong: 5, 15, 17, 20) and the consent step every upload test needs.
  * Third-party DragonPrep passages stay out of the repo.
+ *
+ * OD-18 — the fixture carries the sample export's domain mix: the wrong
+ * reading questions (5, 15) sit in the reflection and analysis gates; the
+ * wrong non-reading questions (17 Vocabulary, 20 Misplaced Modifiers) land in
+ * the "Not reading — excluded" group with no reflection box.
  */
 import { expect, type Page } from '@playwright/test'
 
 export const WRONG = [5, 15, 17, 20]
+export const READING_WRONG = [5, 15]
+export const EXCLUDED_WRONG = [17, 20]
+
+const DOMAIN_BY_NUMBER: Record<number, string> = {
+  5: 'Evidence',
+  15: 'Detail & Inference',
+  17: 'Vocabulary',
+  20: 'Misplaced Modifiers',
+}
 
 /** A DragonPrep-1.0-shaped export with the fixture adapter's answer key. */
 export function fixtureExport(): string {
@@ -18,7 +32,7 @@ export function fixtureExport(): string {
       section: 'Reading and Writing',
       moduleIndex: 1,
       questionNumber: n,
-      domain: 'Vocabulary',
+      domain: DOMAIN_BY_NUMBER[n] ?? 'Passage As A Whole',
       studentAnswer,
       correctAnswer,
       isCorrect: studentAnswer === correctAnswer,

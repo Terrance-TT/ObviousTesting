@@ -21,6 +21,7 @@ import { runAnalysis } from '../actions/runs'
 import { getDb } from '../db/client'
 import { attempts, reflections } from '../db/schema'
 import { getLatestRunForReflection } from '../loop/queries'
+import { readingRelevanceOf, isReadingScope, type ReadingRelevance } from './readingRelevance'
 import { importUpload, getUpload, getUploadItems, type ImportUploadResult } from './uploadImport'
 import { validateUpload, type ValidatedUpload } from './validateUpload'
 
@@ -168,11 +169,13 @@ export function newUploadId(): string {
   return `upld_${randomUUID()}`
 }
 
-/** Question number → imported item id for the upload's WRONG questions.
- * The wrong set is read off the stored rows — the upload's imported items
- * whose attempt recorded is_correct = 0 — so the gate can never be talked
- * into reflecting on a correct question by a posted id: an item absent from
- * this map (or from the upload entirely) is refused. */
+/** Question number → imported item id for the upload's WRONG READING questions
+ * (OD-18: excluded questions — vocabulary and other non-reading domains —
+ * are graded and shown, but never require reflection and never enter
+ * analysis). The wrong set is read off the stored rows — the upload's
+ * imported items whose attempt recorded is_correct = 0 — so the gate can
+ * never be talked into reflecting on a correct question by a posted id: an
+ * item absent from this map (or from the upload entirely) is refused. */
 function wrongItemIdsOf(uploadId: string): Map<number, string> {
   const upload = getUpload(uploadId)
   const map = new Map<number, string>()
@@ -182,17 +185,24 @@ function wrongItemIdsOf(uploadId: string): Map<number, string> {
   const metadata = JSON.parse(upload.questionMetadata) as Array<{
     itemId: string
     questionNumber: number
+    domain: string
+    readingRelevance?: ReadingRelevance
   }>
-  const numbersByItemId = new Map(metadata.map((m) => [m.itemId, m.questionNumber]))
+  const metaByItemId = new Map(metadata.map((m) => [m.itemId, m]))
   const db = getDb()
   for (const item of getUploadItems(uploadId)) {
-    const questionNumber = numbersByItemId.get(item.itemId)
-    if (questionNumber === undefined) {
+    const meta = metaByItemId.get(item.itemId)
+    if (meta === undefined) {
+      continue
+    }
+    // Reading-scope only: an excluded question is out of the gate even when
+    // wrong; an unknown domain stays in and is flagged on the results screen.
+    if (!isReadingScope(readingRelevanceOf(meta))) {
       continue
     }
     const attempt = db.select().from(attempts).where(eq(attempts.itemId, item.itemId)).get()
     if (attempt?.isCorrect === 0) {
-      map.set(questionNumber, item.itemId)
+      map.set(meta.questionNumber, item.itemId)
     }
   }
   return map

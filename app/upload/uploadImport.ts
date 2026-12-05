@@ -21,6 +21,7 @@ import { forbidClientTimestamps } from '../actions/validate'
 import { getDb } from '../db/client'
 import { nowIso } from '../db/clock'
 import { attempts, items, uploads, type ItemRow, type UploadRow } from '../db/schema'
+import { classifyReadingRelevance } from './readingRelevance'
 import { GRADEABLE_SECTION, type UploadQuestion, type ValidatedUpload } from './validateUpload'
 
 export type { UploadRejection } from './validateUpload'
@@ -133,6 +134,11 @@ export async function importUpload(input: ImportUploadInput): Promise<ImportUplo
             questionNumber: q.questionNumber,
             domain: q.domain,
             difficulty: q.difficulty ?? null,
+            // OD-18 — the import-time reading-relevance decision, stored per
+            // question with the matched table label as the reason (the
+            // verbatim-domain pattern). Grading is untouched; this governs
+            // only reflection and analysis.
+            readingRelevance: classifyReadingRelevance(q.domain),
           })),
         ),
         createdAt,
