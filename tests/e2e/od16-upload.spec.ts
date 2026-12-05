@@ -1,22 +1,26 @@
 /**
  * OD-16 e2e: a finished DragonPrep JSON export uploads, grades, and routes
- * only the wrong Reading questions through reflection and analysis. The
+ * only the wrong READING questions through reflection and analysis. The
  * fixture is synthetic — third-party DragonPrep passages stay out of the
  * repo — but it carries the sample export's verified shape (26 captured of
- * 27 summarized, Q25 timed out, four wrong: 5, 15, 17, 20).
+ * 27 summarized, Q25 timed out, four wrong: 5, 15, 17, 20) and its domain
+ * mix.
  *
  * Covered: upload → results (reconciliation line, groups, wrong-only forms)
- * → reflect per wrong question → analysis per wrong question → feedback,
- * asserting the run count equals the wrong count (4). The loop ends at
- * feedback for uploaded questions — no probe or matched-fresh dead links.
+ * → reflect per wrong READING question → analysis per wrong READING question
+ * → feedback, asserting the run count equals the reading-wrong count (2).
  * OD-17: each wrong-question card also shows the question's context — the
  * passage, the stem, the options — with both the student's pick and the
  * correct key marked.
+ * OD-18: the wrong non-reading questions (17 Vocabulary, 20 Misplaced
+ * Modifiers) appear in the fourth group, "Not reading — excluded", with the
+ * matched label as the reason, and carry no reflection box — analysis can
+ * never run on them.
  */
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, test } from '@playwright/test'
-import { WRONG, consentAs, fixtureExport } from './uploadFixture'
+import { EXCLUDED_WRONG, READING_WRONG, consentAs, fixtureExport } from './uploadFixture'
 
 test('upload grades the export and analyzes only the wrong reading questions', async ({ page }) => {
   await consentAs(page, 'Upload E2E')
@@ -31,17 +35,19 @@ test('upload grades the export and analyzes only the wrong reading questions', a
 
   // Results: the reconciliation line, the grouping, the wrong-only forms.
   await expect(page.getByTestId('reconciliation-line')).toContainText('26 of 27')
+  await expect(page.getByTestId('reconciliation-line')).toContainText('2 of 26 not reading')
   const resultsUrl = page.url()
   await expect(page.getByTestId('not-captured-list')).toContainText('25')
-  await expect(page.locator('li[data-testid^="wrong-"]')).toHaveCount(4)
-  for (const n of WRONG) {
+  // Only the wrong READING questions render as wrong rows with reflection forms.
+  await expect(page.locator('li[data-testid^="wrong-"]')).toHaveCount(READING_WRONG.length)
+  for (const n of READING_WRONG) {
     await expect(page.getByTestId(`wrong-${n}`)).toBeVisible()
   }
 
   // OD-17 — a wrong question's card shows the question's context: the passage,
   // the stem, and the options with both answers marked, clearly distinguished
   // (the student picked A; the key is B on this fixture).
-  for (const n of WRONG) {
+  for (const n of READING_WRONG) {
     const card = page.getByTestId(`wrong-${n}`)
     await expect(card.getByTestId('question-stimulus')).toContainText(`Synthetic passage for e2e question ${n}.`)
     await expect(card.getByTestId('question-stem')).toContainText(`Which choice completes e2e question ${n}?`)
@@ -63,11 +69,24 @@ test('upload grades the export and analyzes only the wrong reading questions', a
   }
 
   await expect(page.getByTestId('correct-list')).toContainText('22')
-  // Correct questions offer no reflection form — only wrong ones do.
-  expect(await page.locator('[data-testid^="reflection-input-"]').count()).toBe(4)
+  // Correct questions offer no reflection form — only wrong reading ones do.
+  expect(await page.locator('[data-testid^="reflection-input-"]').count()).toBe(READING_WRONG.length)
 
-  // Reflect per wrong question.
-  for (const n of WRONG) {
+  // OD-18 — the fourth group: the wrong non-reading questions, with number,
+  // domain, and the matched label as the reason. No reflection box on an
+  // excluded question, and it never blocks the all-answered gate.
+  await expect(page.getByTestId('not-reading-list')).toBeVisible()
+  await expect(page.locator('li[data-testid^="excluded-"]')).toHaveCount(EXCLUDED_WRONG.length)
+  await expect(page.getByTestId('excluded-17')).toContainText('Vocabulary')
+  await expect(page.getByTestId('excluded-17')).toContainText('wrong')
+  await expect(page.getByTestId('excluded-20')).toContainText('Misplaced Modifiers')
+  for (const n of EXCLUDED_WRONG) {
+    await expect(page.getByTestId(`reflection-input-${n}`)).toHaveCount(0)
+    await expect(page.getByTestId(`analyze-${n}`)).toHaveCount(0)
+  }
+
+  // Reflect per wrong reading question.
+  for (const n of READING_WRONG) {
     await page.getByTestId(`reflection-input-${n}`).fill(`I chose A on question ${n} because I misread the stem.`)
     await page.getByTestId(`save-reflection-${n}`).click()
     await expect(page.getByTestId(`stored-reflection-${n}`)).toBeVisible()
@@ -76,11 +95,12 @@ test('upload grades the export and analyzes only the wrong reading questions', a
   // analysis unlocked — no per-question lock line remains.
   await expect(page.locator('[data-testid^="analysis-locked-"]')).toHaveCount(0)
 
-  // Analyze per wrong question — the run count must equal the wrong count.
+  // Analyze per wrong reading question — the run count must equal the
+  // reading-wrong count (OD-18: excluded questions never enter analysis).
   // Each analyze click redirects to /analyze/{reflectionId}?run={runId}; the
   // run is already complete, so show-feedback hands off to feedback delivery.
   const runIds: string[] = []
-  for (const n of WRONG) {
+  for (const n of READING_WRONG) {
     await page.getByTestId(`analyze-${n}`).click()
     await expect(page).toHaveURL(/\/analyze\/[^?]+\?run=/)
     const runId = new URL(page.url()).searchParams.get('run')
@@ -95,5 +115,5 @@ test('upload grades the export and analyzes only the wrong reading questions', a
     // Back to the results to analyze the next wrong question.
     await page.goto(resultsUrl)
   }
-  expect(new Set(runIds).size).toBe(WRONG.length)
+  expect(new Set(runIds).size).toBe(READING_WRONG.length)
 })

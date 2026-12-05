@@ -24,6 +24,7 @@ import {
   UPLOAD_REFLECTION_EXPOSURES,
 } from '../app/upload/uploadActions'
 import { validateUpload, UPLOAD_MAX_BYTES, type ValidatedUpload } from '../app/upload/validateUpload'
+import { classifyReadingRelevance, isReadingScope, type ReadingRelevance } from '../app/upload/readingRelevance'
 
 let sqlite: Database
 let db: OrbitDatabase
@@ -58,7 +59,9 @@ interface FixtureQuestion {
 /**
  * A DragonPrep-1.0-shaped export with the sample's verified counts: questions
  * 1..27 minus 25 (timeout), four wrong (5, 15, 17, 20). Defaults make every
- * field valid; each test overrides one thing.
+ * field valid; each test overrides one thing. The default domain is a READING
+ * one ('Evidence') so the fixture's wrong questions sit in the reflection and
+ * analysis gates by default — OD-18 exclusion tests override it explicitly.
  */
 function fixtureExport(overrides: FixtureQuestion[] = []): Buffer {
   const wrongNumbers = new Set([5, 15, 17, 20])
@@ -72,7 +75,7 @@ function fixtureExport(overrides: FixtureQuestion[] = []): Buffer {
       section: override.section ?? 'Reading and Writing',
       moduleIndex: 1,
       questionNumber: n,
-      domain: override.domain ?? 'Vocabulary',
+      domain: override.domain ?? 'Evidence',
       studentAnswer,
       correctAnswer,
       isCorrect,
@@ -347,8 +350,18 @@ async function importFixture(): Promise<string> {
 
 function wrongItemIdsOf(uploadId: string): Array<{ questionNumber: number; itemId: string }> {
   const upload = getUpload(uploadId)!
-  const metadata = JSON.parse(upload.questionMetadata) as Array<{ itemId: string; questionNumber: number }>
-  return metadata.filter((m) => [5, 15, 17, 20].includes(m.questionNumber)).map((m) => ({ questionNumber: m.questionNumber, itemId: m.itemId }))
+  const metadata = JSON.parse(upload.questionMetadata) as Array<{
+    itemId: string
+    questionNumber: number
+    domain: string
+    readingRelevance?: ReadingRelevance
+  }>
+  // The gate's map is reading-wrong only (OD-18): mirror that here so the
+  // helper names items the product would actually accept.
+  return metadata
+    .filter((m) => [5, 15, 17, 20].includes(m.questionNumber))
+    .filter((m) => isReadingScope(m.readingRelevance ?? classifyReadingRelevance(m.domain)))
+    .map((m) => ({ questionNumber: m.questionNumber, itemId: m.itemId }))
 }
 
 describe('upload flow — the wrong-only and all-answered gates', () => {
@@ -446,3 +459,100 @@ function getReflectionIdOf(itemId: string): string {
   }
   return reflection.id
 }
+
+// --- OD-18 — the reading-only filter ---------------------------------------
+
+interface StoredMeta {
+  itemId: string
+  questionNumber: number
+  domain: string
+  readingRelevance: { status: string; matchedLabel: string; reason: string }
+}
+
+async function importWith(overrides: FixtureQuestion[]): Promise<string> {
+  const result = await processUpload({ userId: seeded.userId, sessionId: seeded.sessionId, fileBytes: fixtureExport(overrides), fileName: 'test.json' })
+  if (result.kind !== 'imported') {
+    throw new Error(`fixture upload failed validation: ${result.message}`)
+  }
+  return result.uploadId
+}
+
+function storedMeta(uploadId: string): StoredMeta[] {
+  return JSON.parse(getUpload(uploadId)!.questionMetadata) as StoredMeta[]
+}
+
+describe('OD-18 — reading-relevance classification at import', () => {
+  it('persists readingRelevance per question with the matched verbatim label as the reason', async () => {
+    const uploadId = await importFixture()
+    const meta = storedMeta(uploadId)
+    expect(meta).toHaveLength(26)
+    for (const m of meta) {
+      expect(m.readingRelevance.status).toBe('reading')
+      expect(m.readingRelevance.matchedLabel).toBe(m.domain)
+      expect(m.readingRelevance.reason).toBeTruthy()
+    }
+  })
+
+  it('grades an excluded wrong question normally while recording the excluded classification', async () => {
+    const uploadId = await importWith([{ questionNumber: 17, domain: 'Vocabulary' }])
+    const upload = getUpload(uploadId)!
+    // Grading is untouched: the vocabulary question is still wrong of 4.
+    expect(upload.wrongCount).toBe(4)
+    const q17 = storedMeta(uploadId).find((m) => m.questionNumber === 17)!
+    expect(q17.readingRelevance.status).toBe('excluded')
+    expect(q17.readingRelevance.matchedLabel).toBe('Vocabulary')
+    expect(q17.readingRelevance.reason).toMatch(/vocabulary/)
+  })
+
+  it('persists the unknown classification for an unlisted domain — included, flagged', async () => {
+    const uploadId = await importWith([{ questionNumber: 9, domain: 'Rhetorical Synthesis' }])
+    const q9 = storedMeta(uploadId).find((m) => m.questionNumber === 9)!
+    expect(q9.readingRelevance.status).toBe('unknown')
+    expect(q9.readingRelevance.matchedLabel).toBe('Rhetorical Synthesis')
+    expect(q9.readingRelevance.reason).toMatch(/flagged for review/)
+    // Included: an unknown-domain question is graded like any other; it sits
+    // in the gates only when wrong. Q9 is correct here, so the wrong set is
+    // unchanged.
+    expect(unreflectedWrongQuestions(uploadId)).toEqual([5, 15, 17, 20])
+  })
+})
+
+describe('OD-18 — the reading-wrong-only gates', () => {
+  it('keeps excluded wrong questions out of reflection and analysis, and they never block the all-answered gate', async () => {
+    // Wrong: 5 and 15 reading; 17 (Vocabulary) and 20 (Misplaced Modifiers) excluded.
+    const uploadId = await importWith([
+      { questionNumber: 17, domain: 'Vocabulary' },
+      { questionNumber: 20, domain: 'Misplaced Modifiers' },
+    ])
+    const meta = storedMeta(uploadId)
+    const excludedItems = meta.filter((m) => [17, 20].includes(m.questionNumber))
+    expect(excludedItems.every((m) => m.readingRelevance.status === 'excluded')).toBe(true)
+
+    // The reflection gate names only the reading wrong questions.
+    expect(unreflectedWrongQuestions(uploadId)).toEqual([5, 15])
+
+    // An excluded wrong question can never be reflected or analyzed, whichever id is posted.
+    for (const excluded of excludedItems) {
+      await expect(
+        reflectUploadedQuestion({ uploadId, itemId: excluded.itemId, userId: seeded.userId, text: 'should be refused' }),
+      ).rejects.toThrow(/not a wrong question/)
+      await expect(analyzeUploadedQuestion({ uploadId, itemId: excluded.itemId, userId: seeded.userId })).rejects.toThrow(
+        /not a wrong question/,
+      )
+    }
+
+    // Reflecting only the reading wrong questions opens the gate.
+    for (const w of wrongItemIdsOf(uploadId)) {
+      await reflectUploadedQuestion({ uploadId, itemId: w.itemId, userId: seeded.userId, text: `reflection for ${w.questionNumber}` })
+    }
+    expect(allWrongQuestionsReflected(uploadId)).toBe(true)
+
+    // The analysis spine runs on reading wrong questions only.
+    const runIds: string[] = []
+    for (const w of wrongItemIdsOf(uploadId)) {
+      const analyzed = await analyzeUploadedQuestion({ uploadId, itemId: w.itemId, userId: seeded.userId })
+      runIds.push(analyzed.runId)
+    }
+    expect(new Set(runIds).size).toBe(2)
+  })
+})

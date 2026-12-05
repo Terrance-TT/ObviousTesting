@@ -16,6 +16,7 @@ import { requireSession } from '../../loop/guards'
 import { getDb } from '../../db/client'
 import { attempts, reflections } from '../../db/schema'
 import { getUpload, getUploadItems } from '../uploadImport'
+import { readingRelevanceOf, isReadingScope, type ReadingRelevance } from '../readingRelevance'
 import { allWrongQuestionsReflected, unreflectedWrongQuestions } from '../uploadActions'
 import { analyzeUploadAction, reflectUploadAction } from '../actions'
 import { QuestionCard } from '../../components/QuestionCard'
@@ -28,6 +29,8 @@ interface QuestionMeta {
   questionNumber: number
   domain: string
   difficulty: string | null
+  /** OD-18 — the import-time reading-relevance decision, with the matched table label as the reason. */
+  readingRelevance: ReadingRelevance
 }
 
 /**
@@ -70,17 +73,27 @@ export default async function UploadResults({
   const flagMismatches = JSON.parse(upload.flagMismatches) as number[]
   const itemsRows = getUploadItems(uploadId)
 
-  // The three groups, off the stored rows: an item's attempt holds the grade.
+  // The groups, off the stored rows: an item's attempt holds the grade.
+  // OD-18 — excluded (non-reading) questions form their own group regardless
+  // of grade; they never require reflection and never enter analysis.
   const correct: Array<QuestionMeta> = []
   const wrong: Array<QuestionMeta> = []
+  const excluded: Array<{ meta: QuestionMeta; wrong: boolean }> = []
   const contextByItemId = new Map<string, QuestionContext>()
   for (const item of itemsRows) {
-    const meta = metadata.find((m) => m.itemId === item.itemId)
-    if (!meta) {
+    const stored = metadata.find((m) => m.itemId === item.itemId)
+    if (!stored) {
       continue
     }
+    // Legacy rows (pre-OD-18) carry no stored decision — classify on read.
+    const meta: QuestionMeta = { ...stored, readingRelevance: readingRelevanceOf(stored) }
     const attempt = getDb().select().from(attempts).where(eq(attempts.itemId, item.itemId)).get()
-    ;(attempt?.isCorrect === 1 ? correct : wrong).push(meta)
+    const isWrong = attempt?.isCorrect !== 1
+    if (!isReadingScope(meta.readingRelevance)) {
+      excluded.push({ meta, wrong: isWrong })
+    } else {
+      ;(isWrong ? wrong : correct).push(meta)
+    }
     contextByItemId.set(meta.itemId, {
       stimulus: item.stimulus,
       stem: item.stem,
@@ -100,6 +113,10 @@ export default async function UploadResults({
     .sort((a, b) => a - b)
   wrong.sort((a, b) => a.questionNumber - b.questionNumber)
   correct.sort((a, b) => a.questionNumber - b.questionNumber)
+  excluded.sort((a, b) => a.meta.questionNumber - b.meta.questionNumber)
+  // Unknown domains are included in the reading scope but flagged for review,
+  // so a future exporter label cannot silently pass as reading.
+  const flaggedUnknown = metadata.filter((m) => readingRelevanceOf(m).status === 'unknown')
 
   // Reflection state per wrong question, for the forms and the gate display.
   const reflectionTextByItemId = new Map<string, string>()
@@ -115,7 +132,7 @@ export default async function UploadResults({
   const missing = unreflectedWrongQuestions(uploadId)
   const allReflected = allWrongQuestionsReflected(uploadId)
 
-  const reconciliation = `Reconciliation: ${metadata.length} of ${upload.summaryTotalQuestions} questions captured${notCaptured.length > 0 ? `; ${notCaptured.length} failed capture${notCaptured.length === 1 ? '' : 's'} excluded` : ''}.`
+  const reconciliation = `Reconciliation: ${metadata.length} of ${upload.summaryTotalQuestions} questions captured${notCaptured.length > 0 ? `; ${notCaptured.length} failed capture${notCaptured.length === 1 ? '' : 's'} excluded` : ''}; ${excluded.length > 0 ? `${excluded.length} of ${metadata.length} not reading — excluded from reflection and analysis` : 'all captured questions are reading questions'}.`
   const mismatchLine =
     flagMismatches.length > 0
       ? `Note: the exporter's correct/incorrect flag disagreed with the re-derived grade on question${flagMismatches.length === 1 ? '' : 's'} ${flagMismatches.join(', ')} — the re-derived grade is used.`
@@ -138,13 +155,22 @@ export default async function UploadResults({
           {error}
         </p>
       ) : null}
+      {flaggedUnknown.length > 0 ? (
+        <p className="mt-2 text-sm text-amber-800" data-testid="unknown-domain-line">
+          Flagged for review: question{flaggedUnknown.length === 1 ? '' : 's'}{' '}
+          {flaggedUnknown.map((m) => m.questionNumber).join(', ')} — domain not in the mapping table; included in the
+          reading scope.
+        </p>
+      ) : null}
 
-      {/* Zero wrong: the honest stop — no analysis step offered. */}
+      {/* Zero wrong READING questions: the honest stop — no analysis step offered. */}
       {wrong.length === 0 ? (
         <section className="mt-6">
-          <h2 className="text-lg font-medium">No wrong answers</h2>
+          <h2 className="text-lg font-medium">No wrong reading questions</h2>
           <p className="mt-2 text-sm text-stone-600" data-testid="no-wrong">
-            You got every captured question right. There is nothing to analyze.
+            {excluded.some((e) => e.wrong)
+              ? 'Nothing to analyze: every wrong answer was on a non-reading question, and non-reading questions are excluded from reflection and analysis.'
+              : 'You got every captured question right. There is nothing to analyze.'}
           </p>
         </section>
       ) : (
@@ -193,6 +219,25 @@ export default async function UploadResults({
           ) : null}
         </>
       )}
+
+      {/* OD-18 — the fourth group: every excluded question, graded but out of
+          the tutoring scope, with the matched label as the visible reason so a
+          misclassification shows on first real use. Exclusion is
+          grade-independent, so this renders in both branches. */}
+      {excluded.length > 0 ? (
+        <section className="mt-8">
+          <h2 className="text-lg font-medium">Not reading — excluded ({excluded.length})</h2>
+          <ul className="mt-2 space-y-1 text-sm text-stone-700" data-testid="not-reading-list">
+            {excluded.map(({ meta, wrong: isWrong }) => (
+              <li key={meta.itemId} data-testid={`excluded-${meta.questionNumber}`}>
+                Question {meta.questionNumber} — {meta.domain} — {meta.readingRelevance.reason}
+                {isWrong ? ' · wrong' : ' · correct'}
+                {meta.difficulty ? ` · ${meta.difficulty}` : ''}
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
     </main>
   )
 }
