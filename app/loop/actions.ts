@@ -15,7 +15,7 @@ import { createUser, createSession } from '../actions/consent'
 import { startAttempt, answerAttempt } from '../actions/attempts'
 import { submitReflection } from '../actions/reflections'
 import { runAnalysis } from '../actions/runs'
-import { recordFeedbackShown } from '../actions/feedback'
+import { deliverFeedbackForRun } from './feedbackEntry'
 import { respondToProbe } from './probeRespond'
 import { recordOutcome } from '../actions/outcomes'
 import { deleteAccount } from '../actions/account'
@@ -120,13 +120,20 @@ export async function retryRunAction(formData: FormData): Promise<void> {
   redirect(`/analyze/${reflectionId}?run=${runId}`)
 }
 
-/** Deliver the run's feedback: stored exactly once, verbatim, before it is shown. */
+/**
+ * OD-14 entry: the post-analysis handoff for a complete run. The record-level
+ * body lives in deliverFeedbackForRun (app/loop/feedbackEntry.ts) so its
+ * delivery and session-creation semantics are testable without cookies; this
+ * wrapper resolves the acting student from the cookie session and maps the
+ * result to the next screen: into the run-keyed walkthrough when the run has
+ * a breakdown, otherwise straight to the probe/handoff screen (W06). A
+ * foreign run id 404s inside the entry, before any write (D3).
+ */
 export async function deliverFeedbackAction(formData: FormData): Promise<void> {
   const session = await requireSession()
   const runId = requireField(formData, 'runId')
-  requireOwnedRun(runId, session.userId)
-  await recordFeedbackShown({ runId, userId: session.userId })
-  redirect(`/feedback/${runId}`)
+  const delivery = await deliverFeedbackForRun({ runId, userId: session.userId, sessionId: session.sessionId })
+  redirect(delivery.kind === 'walkthrough' ? `/guided/${delivery.guidedSessionId}` : `/feedback/${runId}`)
 }
 
 export async function probeRespondAction(formData: FormData): Promise<void> {

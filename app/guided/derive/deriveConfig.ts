@@ -16,7 +16,26 @@ import { GUIDED_RUN_KEYED_POLICY_VERSION } from '../config'
 import type { GuidedFeedbackStepPayload, GuidedMode, GuidedStepId } from '../types'
 import type { GuidedItemContent, GuidedStepDefinition, GuidedWalkthroughConfig } from '../walkthrough'
 import { FIXTURE_MODEL_ID } from '../../analysis/fixture'
+import { optionLetters, parseOptions } from '../../db/items'
+import type { ItemRow } from '../../db/schema'
 import type { RunDraftView } from '../../loop/queries'
+
+/**
+ * The stored item row as read-only walkthrough content — options as the
+ * release carried them, lettered A, B, C…; the item's own id as alias (a
+ * run-keyed session has no contract alias to stamp).
+ */
+export function itemContentFromRow(item: ItemRow): GuidedItemContent {
+  const optionTexts = parseOptions(item)
+  return {
+    itemId: item.itemId,
+    itemAlias: item.itemId,
+    passage: item.stimulus,
+    stem: item.stem,
+    options: optionLetters(optionTexts).map((label, index) => ({ label, text: optionTexts[index] ?? '' })),
+    correctAnswer: item.answerKey,
+  }
+}
 
 export interface DeriveRunWalkthroughInput {
   run: RunDraftView
