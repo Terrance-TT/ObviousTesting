@@ -9,7 +9,7 @@
 import { notFound } from 'next/navigation'
 import { shouldProbe } from '../../analysis/shouldProbe'
 import { probeRespondAction, startFreshAction } from '../../loop/actions'
-import { requireOwnedRun, requireSession } from '../../loop/guards'
+import { requireOwnedRun, requireOwnedRunChain, requireSession } from '../../loop/guards'
 import { getFeedbackShown, getRunById, getItem, itemOptions, runDraftFromRow, getRunBaselineAttempt } from '../../loop/queries'
 import { getRelease } from '../../db/items'
 import { selectProbeTemplate, renderProbeQuestion, fillSlots } from '../../loop/probeRender'
@@ -28,6 +28,23 @@ export default async function Feedback({ params }: { params: Promise<{ runId: st
   if (!shown) {
     // The student has not been shown this feedback yet — there is nothing to render.
     notFound()
+  }
+
+  // OD-16 D5: a run on an uploaded question ends the loop at feedback — no
+  // probe (release-taxonomy templates would judge evidence against the wrong
+  // frame) and no matched-fresh (uploaded items are unpaired). The screens
+  // render no dead links; the actions refuse server-side too.
+  const chain = requireOwnedRunChain(runId, session.userId)
+  if (chain.item.uploadId !== null) {
+    return (
+      <main className="mx-auto max-w-content p-8">
+        <SessionBadge />
+        <h1 className="text-2xl font-semibold">Feedback</h1>
+        <p className="mt-2 text-sm text-stone-600">
+          This question came from your uploaded test, so the loop ends here — no fresh follow-up question is available for it.
+        </p>
+      </main>
+    )
   }
 
   const run = runDraftFromRow(runRow)

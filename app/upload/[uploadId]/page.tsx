@@ -1,0 +1,232 @@
+/**
+ * OD-16 — the results screen: the uploaded test, graded. Captured questions
+ * are grouped correct / wrong / not captured, with the reconciliation line
+ * ("26 of 27 captured; 1 failed capture excluded") and any exporter-flag
+ * mismatches shown. Each wrong question collects a short reflection; analysis
+ * unlocks only when every wrong question holds one (the all-answered gate —
+ * mirrored from uploadActions, which enforces it server-side). A test with
+ * zero wrong questions says so and stops: no analysis step is offered.
+ *
+ * The loop for uploaded questions ends at feedback (D5): no probe, no
+ * matched-fresh, and this screen renders no links that promise either.
+ */
+import { notFound } from 'next/navigation'
+import { eq } from 'drizzle-orm'
+import { requireSession } from '../../loop/guards'
+import { getDb } from '../../db/client'
+import { attempts, reflections } from '../../db/schema'
+import { getUpload, getUploadItems } from '../uploadImport'
+import { allWrongQuestionsReflected, unreflectedWrongQuestions } from '../uploadActions'
+import { analyzeUploadAction, reflectUploadAction } from '../actions'
+import SessionBadge from '../../components/SessionBadge'
+
+export const dynamic = 'force-dynamic'
+
+interface QuestionMeta {
+  itemId: string
+  questionNumber: number
+  domain: string
+  difficulty: string | null
+}
+
+export default async function UploadResults({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ uploadId: string }>
+  searchParams: Promise<{ error?: string }>
+}) {
+  const session = await requireSession()
+  const { uploadId } = await params
+  const { error } = await searchParams
+
+  // A foreign upload id is a mistyped URL: 404, never a peek (D3).
+  const upload = getUpload(uploadId)
+  if (!upload || upload.userId !== session.userId) {
+    notFound()
+  }
+
+  const metadata = JSON.parse(upload.questionMetadata) as QuestionMeta[]
+  const captureErrors = JSON.parse(upload.captureErrors) as Array<{ questionNumber?: number }>
+  const flagMismatches = JSON.parse(upload.flagMismatches) as number[]
+  const itemsRows = getUploadItems(uploadId)
+
+  // The three groups, off the stored rows: an item's attempt holds the grade.
+  const correct: Array<QuestionMeta> = []
+  const wrong: Array<QuestionMeta> = []
+  for (const item of itemsRows) {
+    const meta = metadata.find((m) => m.itemId === item.itemId)
+    if (!meta) {
+      continue
+    }
+    const attempt = getDb().select().from(attempts).where(eq(attempts.itemId, item.itemId)).get()
+    ;(attempt?.isCorrect === 1 ? correct : wrong).push(meta)
+  }
+  const notCaptured = captureErrors
+    .map((e) => e.questionNumber)
+    .filter((n): n is number => typeof n === 'number')
+    .sort((a, b) => a - b)
+  wrong.sort((a, b) => a.questionNumber - b.questionNumber)
+  correct.sort((a, b) => a.questionNumber - b.questionNumber)
+
+  // Reflection state per wrong question, for the forms and the gate display.
+  const reflectionTextByItemId = new Map<string, string>()
+  for (const meta of wrong) {
+    const attempt = getDb().select().from(attempts).where(eq(attempts.itemId, meta.itemId)).get()
+    const reflection = attempt
+      ? getDb().select().from(reflections).where(eq(reflections.attemptId, attempt.id)).get()
+      : undefined
+    if (reflection?.text) {
+      reflectionTextByItemId.set(meta.itemId, reflection.text)
+    }
+  }
+  const missing = unreflectedWrongQuestions(uploadId)
+  const allReflected = allWrongQuestionsReflected(uploadId)
+
+  const reconciliation = `Reconciliation: ${metadata.length} of ${upload.summaryTotalQuestions} questions captured${notCaptured.length > 0 ? `; ${notCaptured.length} failed capture${notCaptured.length === 1 ? '' : 's'} excluded` : ''}.`
+  const mismatchLine =
+    flagMismatches.length > 0
+      ? `Note: the exporter's correct/incorrect flag disagreed with the re-derived grade on question${flagMismatches.length === 1 ? '' : 's'} ${flagMismatches.join(', ')} — the re-derived grade is used.`
+      : null
+
+  return (
+    <main className="mx-auto max-w-content p-8">
+      <SessionBadge />
+      <h1 className="text-2xl font-semibold">{upload.testName} — results</h1>
+      <p className="mt-2 text-sm text-stone-600" data-testid="reconciliation-line">
+        {reconciliation}
+      </p>
+      {mismatchLine ? (
+        <p className="mt-2 text-sm text-amber-800" data-testid="mismatch-line">
+          {mismatchLine}
+        </p>
+      ) : null}
+      {error ? (
+        <p role="alert" data-testid="results-error" className="mt-4 rounded-md border border-red-300 bg-red-50 p-3 text-sm text-red-800">
+          {error}
+        </p>
+      ) : null}
+
+      {/* Zero wrong: the honest stop — no analysis step offered. */}
+      {wrong.length === 0 ? (
+        <section className="mt-6">
+          <h2 className="text-lg font-medium">No wrong answers</h2>
+          <p className="mt-2 text-sm text-stone-600" data-testid="no-wrong">
+            You got every captured question right. There is nothing to analyze.
+          </p>
+        </section>
+      ) : (
+        <>
+          <section className="mt-6">
+            <h2 className="text-lg font-medium">
+              Wrong ({wrong.length}) — reflect on each, then analyze
+            </h2>
+            <ul className="mt-3 space-y-4" data-testid="wrong-list">
+              {wrong.map((meta) => (
+                <WrongQuestionRow
+                  key={meta.itemId}
+                  uploadId={uploadId}
+                  meta={meta}
+                  storedReflection={reflectionTextByItemId.get(meta.itemId)}
+                  analysisLocked={!allReflected}
+                  missingCount={missing.length}
+                />
+              ))}
+            </ul>
+          </section>
+
+          {correct.length > 0 ? (
+            <section className="mt-8">
+              <h2 className="text-lg font-medium">Correct ({correct.length})</h2>
+              <ul className="mt-2 space-y-1 text-sm text-stone-700" data-testid="correct-list">
+                {correct.map((meta) => (
+                  <li key={meta.itemId}>
+                    Question {meta.questionNumber} — {meta.domain}
+                    {meta.difficulty ? ` · ${meta.difficulty}` : ''}
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ) : null}
+
+          {notCaptured.length > 0 ? (
+            <section className="mt-8">
+              <h2 className="text-lg font-medium">Not captured ({notCaptured.length})</h2>
+              <p className="mt-2 text-sm text-stone-600" data-testid="not-captured-list">
+                Question{notCaptured.length === 1 ? '' : 's'} {notCaptured.join(', ')} — the capture failed on
+                the test page, so there is nothing to grade or analyze.
+              </p>
+            </section>
+          ) : null}
+        </>
+      )}
+    </main>
+  )
+}
+
+/** One wrong question: its detail, its reflection form, its analysis button. */
+function WrongQuestionRow({
+  uploadId,
+  meta,
+  storedReflection,
+  analysisLocked,
+  missingCount,
+}: {
+  uploadId: string
+  meta: QuestionMeta
+  storedReflection: string | undefined
+  analysisLocked: boolean
+  missingCount: number
+}) {
+  return (
+    <li className="rounded-lg border border-stone-200 bg-white p-4" data-testid={`wrong-${meta.questionNumber}`}>
+      <p className="text-sm font-medium">
+        Question {meta.questionNumber} — {meta.domain}
+        {meta.difficulty ? ` · ${meta.difficulty}` : ''}
+      </p>
+      {storedReflection ? (
+        <p className="mt-2 rounded-md bg-stone-50 p-2 text-sm text-stone-700" data-testid={`stored-reflection-${meta.questionNumber}`}>
+          <span className="font-medium">Your reflection:</span> {storedReflection}
+        </p>
+      ) : (
+        <form action={reflectUploadAction} className="mt-2 space-y-2">
+          <input type="hidden" name="uploadId" value={uploadId} />
+          <input type="hidden" name="itemId" value={meta.itemId} />
+          <textarea
+            name="text"
+            required
+            rows={2}
+            data-testid={`reflection-input-${meta.questionNumber}`}
+            placeholder="Why did you pick this answer?"
+            className="block w-full rounded-md border border-stone-300 p-2 text-sm"
+          />
+          <button
+            type="submit"
+            data-testid={`save-reflection-${meta.questionNumber}`}
+            className="rounded-md bg-accent px-3 py-1.5 text-sm font-medium text-white hover:opacity-90"
+          >
+            Save reflection
+          </button>
+        </form>
+      )}
+      {storedReflection && !analysisLocked ? (
+        <form action={analyzeUploadAction} className="mt-2">
+          <input type="hidden" name="uploadId" value={uploadId} />
+          <input type="hidden" name="itemId" value={meta.itemId} />
+          <button
+            type="submit"
+            data-testid={`analyze-${meta.questionNumber}`}
+            className="rounded-md bg-accent px-3 py-1.5 text-sm font-medium text-white hover:opacity-90"
+          >
+            Analyze this question
+          </button>
+        </form>
+      ) : null}
+      {storedReflection && analysisLocked ? (
+        <p className="mt-2 text-xs text-stone-500" data-testid={`analysis-locked-${meta.questionNumber}`}>
+          Analysis unlocks when every wrong question has a reflection ({missingCount} left).
+        </p>
+      ) : null}
+    </li>
+  )
+}

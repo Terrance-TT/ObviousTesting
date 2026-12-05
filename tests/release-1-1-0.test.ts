@@ -112,6 +112,7 @@ describe('canDisplay truth table', () => {
       codingVersion: 'c',
       provisionality: 'original-unvalidated',
       releaseVersion: '1.1.0',
+      uploadId: null,
     }) as const
 
   it('displays research-original and user-provided only', () => {

@@ -98,7 +98,7 @@ function seedItem(): void {
       stem: 'Which choice most logically completes the text?', stimulus: '…girls’ soccer…', options: '[]',
       answerKey: 'A', focusOption: 'D', rightsStatus: 'user-provided', rightsStatusVerbatim: 'v',
       contentSha256: 'h', itemVersion: '1', codingVersion: '0.1', provisionality: 'original-unvalidated',
-      releaseVersion: '1.1.0',
+      releaseVersion: '1.1.0', uploadId: null,
     })
     .run()
 }

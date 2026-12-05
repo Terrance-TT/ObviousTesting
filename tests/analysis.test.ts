@@ -150,6 +150,7 @@ describe('fixture adapter — deterministic pre-computed runs', () => {
     codingVersion: '0.1',
     provisionality: 'original-unvalidated',
     releaseVersion: '1.0.0',
+    uploadId: null,
   }
 
   function input(selected: string, isCorrect: boolean, withRelease: TaxonomyRelease = release) {
@@ -303,6 +304,7 @@ describe('fixture adapter — breakdown reference case (OD-12)', () => {
         codingVersion: '0.1',
         provisionality: 'original-unvalidated',
         releaseVersion: '1.0.0',
+        uploadId: null,
       },
       selected: letter,
       isCorrect,

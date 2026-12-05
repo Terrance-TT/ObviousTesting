@@ -22,7 +22,7 @@ import { deleteAccount } from '../actions/account'
 import { getDb } from '../db/client'
 import { items } from '../db/schema'
 import { canDisplay } from '../db/items'
-import { getLatestRunForReflection, getRunById, getRunBaselineAttempt } from './queries'
+import { getItem, getLatestRunForReflection, getRunById, getRunBaselineAttempt } from './queries'
 import { requireOwnedAttempt, requireOwnedReflection, requireOwnedRun, requireSession } from './guards'
 import { CONSENT_VERSION } from './constants'
 import { clearSessionCookie, getLiveSession, setSessionCookie } from './session'
@@ -165,6 +165,14 @@ export async function probeRespondAction(formData: FormData): Promise<void> {
   // respondToProbe derives the targeted set from the run's live hypotheses
   // and the selected adapter judges the support server-side.
   requireOwnedRun(runId, session.userId)
+  // OD-16 D5: probe templates target release-taxonomy hypotheses; they must
+  // never judge evidence on an uploaded question. The uploaded feedback
+  // screen renders no probe; this refusal is the boundary behind it.
+  const probeBaseline = getRunBaselineAttempt(runId)
+  const probeItem = getItem(probeBaseline.itemId)
+  if (probeItem.uploadId !== null) {
+    throw new ActionError(`Uploaded question "${probeItem.itemId}" has no probe step`)
+  }
   await respondToProbe({
     runId,
     userId: session.userId,
@@ -181,6 +189,12 @@ export async function startFreshAction(formData: FormData): Promise<void> {
   const runId = requireField(formData, 'runId')
   requireOwnedRun(runId, session.userId)
   const baselineAttempt = getRunBaselineAttempt(runId)
+  // OD-16 D5: matched-fresh is a release-pair flow. An uploaded question has
+  // no pair by design; refuse here, not just in the UI.
+  const baselineItem = getItem(baselineAttempt.itemId)
+  if (baselineItem.uploadId !== null) {
+    throw new ActionError(`Uploaded question "${baselineItem.itemId}" has no matched fresh item`)
+  }
   const partner = getPairPartnerOf(baselineAttempt.itemId)
   if (!partner) {
     throw new ActionError(`Item "${baselineAttempt.itemId}" has no pair partner; the matched fresh item cannot be served`)
