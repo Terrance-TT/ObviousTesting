@@ -150,6 +150,86 @@ export const outcomes = sqliteTable('outcomes', {
   createdAt: text('created_at').notNull(),
 })
 
+/**
+ * OD-13 (U04): the guided walkthrough's records. guided_sessions is the one
+ * row per walkthrough run: its walkthrough-state columns advance in place
+ * under session_version compare-and-set, and its structural columns — owner,
+ * item, mode, policy version — are immutable by trigger. Restart inserts a
+ * new row; history is never overwritten. The three event tables are
+ * append-only, protected by the analysis_runs trigger pattern; their
+ * redaction channels (which columns the deletion path may touch) are pinned
+ * in bootstrap.ts and named in each column's comment below.
+ */
+export const guidedSessions = sqliteTable('guided_sessions', {
+  id: text('id').primaryKey(),
+  userId: text('user_id').notNull(),
+  /** The consenting session that opened this walkthrough (attempts.session_id precedent). */
+  sessionId: text('session_id').notNull(),
+  /** The served item — B23 for the U04 walkthrough; never rewritten per item identity. */
+  itemId: text('item_id').notNull(),
+  /** The brief's contract id, stamped alongside the stored item (D1: alias, not a rewrite). */
+  itemAlias: text('item_alias').notNull(),
+  /** demo = scripted fixture; live = Kimi. Chosen explicitly at entry (D2), never inferred. */
+  mode: text('mode').notNull(),
+  /** The five steps plus completion; restored verbatim on refresh/reopen (A07). */
+  currentStep: text('current_step').notNull(),
+  /** JSON arrays of step ids — the step map's history, distinct for skipped and visited. */
+  visitedSteps: text('visited_steps').notNull(),
+  skippedSteps: text('skipped_steps').notNull(),
+  /** Compare-and-set guard: a stale writer's version no longer matches and is rejected (A10). */
+  sessionVersion: integer('session_version').notNull(),
+  /** Stamped onto every guided record; 'U04-1.0' today (D4). */
+  policyVersion: text('policy_version').notNull(),
+  createdAt: text('created_at').notNull(),
+  updatedAt: text('updated_at').notNull(),
+})
+
+export const guidedStepEvents = sqliteTable('guided_step_events', {
+  id: text('id').primaryKey(),
+  guidedSessionId: text('guided_session_id').notNull(),
+  stepId: text('step_id').notNull(),
+  /** visited | answered | hint_served | skipped | revisited — the append-only per-step history. */
+  eventKind: text('event_kind').notNull(),
+  /** The option letter an answered step chose, when the answer was a choice. */
+  selectedOption: text('selected_option'),
+  /** Student-carried prose (e.g. the preserved reflection). Null after deletion;
+   * the words survive only encrypted (deletion channel). */
+  answerText: text('answer_text'),
+  answerTextEncrypted: text('answer_text_encrypted'),
+  /** Generated hint copy served on "Not sure" (deletion channel). */
+  hintText: text('hint_text'),
+  /** Generated takeaway copy revealed when the step is skipped (deletion channel). */
+  takeawayText: text('takeaway_text'),
+  createdAt: text('created_at').notNull(),
+})
+
+export const guidedFeedbackEvents = sqliteTable('guided_feedback_events', {
+  id: text('id').primaryKey(),
+  guidedSessionId: text('guided_session_id').notNull(),
+  stepId: text('step_id').notNull(),
+  modelId: text('model_id').notNull(),
+  promptVersion: text('prompt_version').notNull(),
+  /** JSON GuidedFeedbackStepPayload — the validated, student-facing coaching
+   * exactly as shown. One per step per session (unique index); the deletion
+   * path redacts the generated prose in it afterwards. */
+  payload: text('payload').notNull(),
+  error: text('error'),
+  createdAt: text('created_at').notNull(),
+})
+
+export const guidedRevisionEvents = sqliteTable('guided_revision_events', {
+  id: text('id').primaryKey(),
+  guidedSessionId: text('guided_session_id').notNull(),
+  /** Groups the original/revised pair of one revision; a retry reuses it. */
+  revisionId: text('revision_id').notNull(),
+  /** original | revised — two rows, separate forever (A06). */
+  role: text('role').notNull(),
+  selectedOption: text('selected_option').notNull(),
+  /** inferred_from_reflection for the original, confirmed for the revision. */
+  provenance: text('provenance').notNull(),
+  recordedAt: text('recorded_at').notNull(),
+})
+
 export type UserRow = typeof users.$inferSelect
 export type SessionRow = typeof sessions.$inferSelect
 export type ItemRow = typeof items.$inferSelect
@@ -159,3 +239,7 @@ export type AnalysisRunRow = typeof analysisRuns.$inferSelect
 export type ProbeTurnRow = typeof probeTurns.$inferSelect
 export type FeedbackShownRow = typeof feedbackShown.$inferSelect
 export type OutcomeRow = typeof outcomes.$inferSelect
+export type GuidedSessionRow = typeof guidedSessions.$inferSelect
+export type GuidedStepEventRow = typeof guidedStepEvents.$inferSelect
+export type GuidedFeedbackEventRow = typeof guidedFeedbackEvents.$inferSelect
+export type GuidedRevisionEventRow = typeof guidedRevisionEvents.$inferSelect

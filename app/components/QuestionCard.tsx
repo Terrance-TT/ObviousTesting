@@ -15,6 +15,11 @@ export interface QuestionCardProps {
   namePrefix?: string
   /** OD-12 read-only mode: mark this letter as the student's selection (no radios). */
   selectedLetter?: string
+  /** U04 (S4): label shown on the read-only selection — provenance for the walkthrough dialog. */
+  selectionNote?: string
+  /** U04 (S4): the saved revision's letter, marked alongside the original (brief §5 completion). */
+  revisedLetter?: string
+  revisedNote?: string
   /** Prefix for option testids (e.g. "item-context" → item-context-option-A). Default is the answer screen's option-*. */
   testIdPrefix?: string
   provenance: {
@@ -24,7 +29,19 @@ export interface QuestionCardProps {
   }
 }
 
-export function QuestionCard({ stem, stimulus, options, answerFieldName, namePrefix = 'q', selectedLetter, testIdPrefix = '', provenance }: QuestionCardProps) {
+export function QuestionCard({
+  stem,
+  stimulus,
+  options,
+  answerFieldName,
+  namePrefix = 'q',
+  selectedLetter,
+  selectionNote,
+  revisedLetter,
+  revisedNote,
+  testIdPrefix = '',
+  provenance,
+}: QuestionCardProps) {
   return (
     <article className="rounded-lg border border-stone-200 bg-white p-6" data-testid="question-card">
       <p className="text-sm leading-relaxed text-stone-700" data-testid="question-stimulus">
@@ -39,6 +56,7 @@ export function QuestionCard({ stem, stimulus, options, answerFieldName, namePre
           const id = `${namePrefix}-option-${letter}`
           const isInteractive = answerFieldName !== undefined
           const isSelected = letter === selectedLetter
+          const isRevised = letter === revisedLetter
           const optionTestId = `${testIdPrefix}option-${letter}`
           if (!isInteractive) {
             // Read-only reference (OD-12): no inputs; the student's selection is marked.
@@ -48,13 +66,16 @@ export function QuestionCard({ stem, stimulus, options, answerFieldName, namePre
                 data-testid={optionTestId}
                 data-selected={isSelected || undefined}
                 className={`flex items-start gap-3 rounded-md border p-3 text-sm ${
-                  isSelected ? 'border-accent bg-accent/5' : 'border-stone-200'
+                  isSelected ? 'border-accent bg-accent/5' : isRevised ? 'border-pine bg-pine/5' : 'border-stone-200'
                 }`}
               >
                 <span>
                   <span className="font-medium">{letter}.</span> {option}
                 </span>
-                {isSelected && <span className="ml-auto text-xs font-medium text-accent">Your answer</span>}
+                {isSelected && <span className="ml-auto text-xs font-medium text-accent">{selectionNote ?? 'Your answer'}</span>}
+                {isRevised && !isSelected && (
+                  <span className="ml-auto text-xs font-medium text-pine">{revisedNote ?? 'Saved revision'}</span>
+                )}
               </div>
             )
           }

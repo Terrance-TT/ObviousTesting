@@ -9,6 +9,10 @@ import {
   analysisRuns,
   attempts,
   feedbackShown,
+  guidedFeedbackEvents,
+  guidedRevisionEvents,
+  guidedSessions,
+  guidedStepEvents,
   items,
   outcomes,
   probeTurns,
@@ -103,10 +107,27 @@ describe('operational schema', () => {
     db.insert(outcomes)
       .values({ id: 'o1', baselineAttemptId: 'a1', freshAttemptId: 'a1', pairId: 'PAIR-VOICE-STANCE-1', baselineCorrect: 1, freshCorrect: 1, baselineElapsedMs: 1000, freshElapsedMs: 1000, createdAt: '2026-12-02T00:04:00Z' })
       .run()
+    // The OD-13 guided walkthrough's four tables round-trip too.
+    db.insert(guidedSessions)
+      .values({ id: 'gs1', userId: 'u1', sessionId: 's1', itemId: 'B01', itemAlias: 'ORBIT-DEMO-CONCUSSION-01', mode: 'demo', currentStep: 'passage', visitedSteps: '["passage"]', skippedSteps: '[]', sessionVersion: 1, policyVersion: 'U04-1.0', createdAt: '2026-12-02T00:05:00Z', updatedAt: '2026-12-02T00:05:00Z' })
+      .run()
+    db.insert(guidedStepEvents)
+      .values({ id: 'ge1', guidedSessionId: 'gs1', stepId: 'reflection', eventKind: 'answered', selectedOption: null, answerText: 'why', answerTextEncrypted: null, hintText: null, takeawayText: null, createdAt: '2026-12-02T00:05:10Z' })
+      .run()
+    db.insert(guidedFeedbackEvents)
+      .values({ id: 'gf1', guidedSessionId: 'gs1', stepId: 'shift', modelId: 'fixture-deterministic-v1', promptVersion: 'fixture-1.1.0', payload: '{"id":"shift"}', error: null, createdAt: '2026-12-02T00:05:20Z' })
+      .run()
+    db.insert(guidedRevisionEvents)
+      .values({ id: 'gr1', guidedSessionId: 'gs1', revisionId: 'rev1', role: 'original', selectedOption: 'C', provenance: 'inferred_from_reflection', recordedAt: '2026-12-02T00:05:30Z' })
+      .run()
 
     expect(db.select().from(probeTurns).all().length).toBe(1)
     expect(db.select().from(feedbackShown).all().length).toBe(1)
     expect(db.select().from(outcomes).all().length).toBe(1)
+    expect(db.select().from(guidedSessions).all().length).toBe(1)
+    expect(db.select().from(guidedStepEvents).all().length).toBe(1)
+    expect(db.select().from(guidedFeedbackEvents).all().length).toBe(1)
+    expect(db.select().from(guidedRevisionEvents).all().length).toBe(1)
   })
 
   it('rejects off-enum values in closed-enum columns', () => {
