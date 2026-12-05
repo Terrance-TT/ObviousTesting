@@ -15,6 +15,9 @@ import type { AnalysisAdapter, AnalyzeInput, RunDraft, ObservedErrDraft, Feedbac
 
 const MODEL_ID = 'fixture-deterministic-v1'
 const PROMPT_VERSION = 'fixture-1.1.0'
+/** Exported for OD-14: a run's modelId distinguishes the fixture adapter's
+ * analysis from a live one — the run-keyed walkthrough's mode follows it. */
+export const FIXTURE_MODEL_ID = MODEL_ID
 /** The probe judgment has its own version constant — bumping it is a human act, like PROMPT_VERSION.
  * OD-9 added the hedge-cue rule below, changing the judgment the fixture computes. */
 export const FIXTURE_PROBE_JUDGMENT_VERSION = 'fixture-probe-1.1.1'

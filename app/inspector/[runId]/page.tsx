@@ -5,7 +5,7 @@
  * comparing this page against the student's screen should find no difference.
  */
 import { notFound } from 'next/navigation'
-import { getRunById, runDraftFromRow, getChainForRun, getProbeTurns, getFeedbackShown } from '../../loop/queries'
+import { getRunById, runDraftFromRow, getChainForRun, getProbeTurns, getFeedbackShown, getGuidedSessionsForRun } from '../../loop/queries'
 import { ProvisionalBadge } from '../../components/ProvisionalBadge'
 
 export const dynamic = 'force-dynamic'
@@ -20,6 +20,7 @@ export default async function RunDetail({ params }: { params: Promise<{ runId: s
   const { reflection, attempt, item } = getChainForRun(runRow)
   const turns = getProbeTurns(runId)
   const feedback = getFeedbackShown(runId)
+  const guidedSessions = getGuidedSessionsForRun(runId)
 
   return (
     <main className="mx-auto max-w-content p-8">
@@ -107,6 +108,18 @@ export default async function RunDetail({ params }: { params: Promise<{ runId: s
                 {h.status}
               </span>
               <span className="font-mono text-xs">{h.causeId}</span> — {h.decisionIfSupported}
+            </li>
+          ))}
+        </ul>
+      </Section>
+
+      <Section title="Guided walkthrough" testId="inspector-guided">
+        {/* OD-14 (W07): the run link and its policy version — no new views. */}
+        {guidedSessions.length === 0 && <p className="text-xs text-stone-500" data-testid="no-guided-sessions">No walkthrough for this run.</p>}
+        <ul className="space-y-1 text-sm">
+          {guidedSessions.map((session) => (
+            <li key={session.id} data-testid="inspector-guided-session">
+              session <span className="font-mono text-xs">{session.id.slice(0, 8)}</span> · policy {session.policyVersion} · mode {session.mode}
             </li>
           ))}
         </ul>

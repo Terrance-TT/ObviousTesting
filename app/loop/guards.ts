@@ -5,8 +5,8 @@
  * is indistinguishable from a mistyped URL: it 404s.
  */
 import { notFound, redirect } from 'next/navigation'
-import type { AnalysisRunRow, AttemptRow, OutcomeRow, ReflectionRow } from '../db/schema'
-import { getAttempt, getOutcome, getReflection, getRunById, getRunOwnerUserId } from './queries'
+import type { AnalysisRunRow, AttemptRow, ItemRow, OutcomeRow, ReflectionRow } from '../db/schema'
+import { getAttempt, getItem, getOutcome, getReflection, getRunById, getRunOwnerUserId } from './queries'
 import { getLiveSession, touchSession, type LiveSession } from './session'
 
 /** Resolves the cookie to a live session or sends the visitor to consent. */
@@ -42,6 +42,27 @@ export function requireOwnedRun(runId: string, userId: string): AnalysisRunRow {
     notFound()
   }
   return run
+}
+
+/**
+ * The full chain behind a run — run → reflection → attempt → item (OD-14).
+ * The run-keyed walkthrough's entry action and route guard the whole chain in
+ * one call, on pages and actions alike; a foreign or missing id anywhere in
+ * it 404s. item comes from the attempt (never a request body), so a derived
+ * walkthrough always renders the item the run actually analyzed.
+ */
+export function requireOwnedRunChain(
+  runId: string,
+  userId: string,
+): { run: AnalysisRunRow; reflection: ReflectionRow; attempt: AttemptRow; item: ItemRow } {
+  const run = requireOwnedRun(runId, userId)
+  const reflection = getReflection(run.inputId)
+  const attempt = reflection ? getAttempt(reflection.attemptId) : undefined
+  if (!reflection || !attempt) {
+    notFound()
+  }
+  const item = getItem(attempt.itemId)
+  return { run, reflection, attempt, item }
 }
 
 export function requireOwnedOutcome(outcomeId: string, userId: string): OutcomeRow {

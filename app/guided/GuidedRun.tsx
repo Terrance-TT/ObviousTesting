@@ -14,7 +14,7 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { focusStepHeading } from './a11y'
+import { focusStepHeading, handleTrapTab } from './a11y'
 import { OriginalQuestionDialog } from './components/OriginalQuestionDialog'
 import { StepMap } from './components/StepMap'
 import {
@@ -70,6 +70,16 @@ export function GuidedRun({ initialView, itemProvenance }: GuidedRunProps) {
   const headingRef = useRef<HTMLHeadingElement>(null)
   const prevPositionRef = useRef(view.position)
   const generatedRef = useRef<string | null>(null)
+  // The revision confirmation is an inline alertdialog: focus enters it when
+  // it opens and Tab cycles inside it — the same trap contract the
+  // original-question dialog already honors (brief §6).
+  const revisionConfirmRef = useRef<HTMLDivElement>(null)
+  const revisionOpenerRef = useRef<HTMLButtonElement | null>(null)
+  useEffect(() => {
+    if (revisionConfirmOpen) {
+      revisionConfirmRef.current?.focus()
+    }
+  }, [revisionConfirmOpen])
 
   // Focus moves to the new step heading on every transition (brief §7); the
   // initial render does not steal focus from the page load.
@@ -158,7 +168,7 @@ export function GuidedRun({ initialView, itemProvenance }: GuidedRunProps) {
     const ready =
       currentStep.choices.length > 0
         ? stepProgress?.status === 'answered'
-        : currentStep.id === 'correction' || (currentStep.id === 'reflection' && view.mode === 'demo')
+        : currentStep.id === 'correction' || (currentStep.id === 'reflection' && (view.mode === 'demo' || isRunKeyed))
     const key = `${currentStep.id}:${view.sessionVersion}`
     if (!ready || hasFeedback || generatedRef.current === key) {
       return
@@ -178,7 +188,12 @@ export function GuidedRun({ initialView, itemProvenance }: GuidedRunProps) {
       .filter(Boolean)
       .join(' ') || undefined
 
-  const modeLabel = view.mode === 'demo' ? 'Demo (scripted)' : 'Live AI (Kimi)'
+  // OD-14: a run-keyed walkthrough's provenance is the analysis it derives
+  // from — the student never picked a mode (Decision 3), so the label speaks
+  // about the source, not about demo/live generation. The demo keeps its
+  // scripted label exactly as before (W09).
+  const isRunKeyed = view.runId !== null
+  const modeLabel = isRunKeyed ? 'From your reflection analysis' : view.mode === 'demo' ? 'Demo (scripted)' : 'Live AI (Kimi)'
   const selectionProvenanceLabel =
     view.studentReflection.selectionProvenance === 'inferred_from_reflection'
       ? 'Inferred from your reflection'
@@ -359,9 +374,13 @@ export function GuidedRun({ initialView, itemProvenance }: GuidedRunProps) {
                     </button>
                   </fieldset>
                 ) : currentStep.id === 'reflection' ? (
-                  view.mode === 'demo' ? (
-                    <div className="mt-4 rounded-md border border-stone-200 bg-stone-50 p-4" data-testid="demo-reflection">
-                      <p className="text-sm font-medium text-stone-700">Demo reflection (scripted)</p>
+                  // The demo's scripted fixture and a run-keyed session's REAL
+                  // reflection both render read-only: there is nothing to type
+                  // at this step. Only the demo/live generation flow (no run)
+                  // captures fresh prose here.
+                  isRunKeyed || view.mode === 'demo' ? (
+                    <div className="mt-4 rounded-md border border-stone-200 bg-stone-50 p-4" data-testid={isRunKeyed ? 'run-reflection' : 'demo-reflection'}>
+                      <p className="text-sm font-medium text-stone-700">{isRunKeyed ? 'Your reflection' : 'Demo reflection (scripted)'}</p>
                       <p className="mt-2 whitespace-pre-wrap font-serif text-base leading-relaxed text-stone-900">{view.studentReflection.text}</p>
                       <p className="mt-2 text-base text-stone-800">{currentStep.prompt}</p>
                     </div>
@@ -457,6 +476,17 @@ export function GuidedRun({ initialView, itemProvenance }: GuidedRunProps) {
                   </div>
                 )}
 
+                {/* OD-14 (W04): the composed feedback text, verbatim — the same
+                    string feedback_shown stores, on the delivery step. */}
+                {view.deliverySummary !== null && currentStep.id === 'correction' && (
+                  <div className="mt-4 rounded-md border border-stone-200 bg-stone-50 p-3" data-testid="delivery-summary">
+                    <p className="text-sm font-medium text-stone-700">Your feedback, in full</p>
+                    <p className="mt-1 whitespace-pre-wrap font-serif text-base leading-relaxed text-stone-900" data-testid="delivery-summary-text">
+                      {view.deliverySummary}
+                    </p>
+                  </div>
+                )}
+
                 <div className="mt-6 flex flex-wrap items-center gap-3">
                   {backTo && (
                     <button
@@ -524,7 +554,12 @@ export function GuidedRun({ initialView, itemProvenance }: GuidedRunProps) {
                     <button
                       type="button"
                       disabled={busy}
-                      onClick={() => setRevisionConfirmOpen(true)}
+                      onClick={() => {
+                        // The opener is the focused save button — remember it so
+                        // cancel restores focus exactly where the student was.
+                        revisionOpenerRef.current = (document.activeElement as HTMLButtonElement) ?? null
+                        setRevisionConfirmOpen(true)
+                      }}
                       data-testid="save-revision"
                       className="min-h-[44px] rounded-md bg-accent px-4 py-2 text-base font-medium text-white hover:opacity-90 disabled:opacity-50"
                     >
@@ -535,7 +570,12 @@ export function GuidedRun({ initialView, itemProvenance }: GuidedRunProps) {
 
                 {revisionConfirmOpen && (
                   <div
-                    className="mt-4 rounded-md border border-stone-300 bg-stone-50 p-4"
+                    ref={revisionConfirmRef}
+                    tabIndex={-1}
+                    onKeyDown={(event) => {
+                      if (handleTrapTab(event, event.currentTarget)) event.preventDefault()
+                    }}
+                    className="mt-4 rounded-md border border-stone-300 bg-stone-50 p-4 outline-none"
                     data-testid="revision-confirm"
                     role="alertdialog"
                     aria-label="Confirm saving your revised answer"
@@ -554,7 +594,10 @@ export function GuidedRun({ initialView, itemProvenance }: GuidedRunProps) {
                       <button
                         type="button"
                         disabled={busy}
-                        onClick={() => setRevisionConfirmOpen(false)}
+                        onClick={() => {
+                          setRevisionConfirmOpen(false)
+                          revisionOpenerRef.current?.focus()
+                        }}
                         data-testid="cancel-revision"
                         className="min-h-[44px] rounded-md border border-stone-300 bg-white px-4 py-2 text-base font-medium text-stone-700 hover:bg-stone-50 disabled:opacity-50"
                       >
@@ -660,6 +703,18 @@ function CompletionPanel({
   onRestartConfirm: () => void
   onRestartCancel: () => void
 }) {
+  // OD-14: a run-keyed walkthrough's loop path forward is the probe/continue
+  // gate on the run's feedback screen; the demo keeps its standalone restart
+  // (W09) and a run-keyed restart simply redoes THIS run's walkthrough.
+  const isRunKeyed = view.runId !== null
+  const restartConfirmRef = useRef<HTMLDivElement>(null)
+  const restartOpenerRef = useRef<HTMLButtonElement | null>(null)
+  useEffect(() => {
+    if (restartConfirmOpen) {
+      restartConfirmRef.current?.focus()
+    }
+  }, [restartConfirmOpen])
+
   return (
     <article className="rounded-lg border border-stone-200 bg-white p-6" data-testid="completion-panel">
       <h1 ref={headingRef} tabIndex={-1} data-testid="completion-heading" className="text-xl font-medium text-pine focus:outline-none">
@@ -696,20 +751,37 @@ function CompletionPanel({
         >
           Review original question with revised answer
         </button>
+        {isRunKeyed && (
+          <a
+            href={`/feedback/${view.runId}`}
+            data-testid="continue-to-feedback"
+            className="min-h-[44px] rounded-md bg-accent px-4 py-2 text-base font-medium leading-6 text-white hover:opacity-90"
+          >
+            Continue to feedback
+          </a>
+        )}
         <button
           type="button"
           disabled={restartDisabled}
-          onClick={onRestart}
+          onClick={(event) => {
+            restartOpenerRef.current = event.currentTarget
+            onRestart()
+          }}
           data-testid="restart-button"
           className="min-h-[44px] rounded-md bg-accent px-4 py-2 text-base font-medium text-white hover:opacity-90 disabled:opacity-50"
         >
-          Start a new practice run
+          {isRunKeyed ? 'Redo this walkthrough' : 'Start a new practice run'}
         </button>
       </div>
 
       {restartConfirmOpen && (
         <div
-          className="mt-4 rounded-md border border-stone-300 bg-stone-50 p-4"
+          ref={restartConfirmRef}
+          tabIndex={-1}
+          onKeyDown={(event) => {
+            if (handleTrapTab(event, event.currentTarget)) event.preventDefault()
+          }}
+          className="mt-4 rounded-md border border-stone-300 bg-stone-50 p-4 outline-none"
           data-testid="restart-confirm"
           role="alertdialog"
           aria-label="Confirm starting a new practice run"
@@ -728,7 +800,10 @@ function CompletionPanel({
             <button
               type="button"
               disabled={restartDisabled}
-              onClick={onRestartCancel}
+              onClick={() => {
+                onRestartCancel()
+                restartOpenerRef.current?.focus()
+              }}
               data-testid="restart-cancel-button"
               className="min-h-[44px] rounded-md border border-stone-300 bg-white px-4 py-2 text-base font-medium text-stone-700 hover:bg-stone-50 disabled:opacity-50"
             >

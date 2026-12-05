@@ -21,7 +21,9 @@
  * rejected at the door.
  */
 import { ActionError, expectEnum, expectString, forbidClientTimestamps } from '../actions/validate'
-import { GUIDED_POLICY_VERSION, U04_ITEM_ALIAS, U04_ITEM_ID, U04_WALKTHROUGH_CONFIG } from './config'
+import { composeFeedbackText } from '../analysis/composeFeedback'
+import { GUIDED_POLICY_VERSION, GUIDED_RUN_KEYED_POLICY_VERSION, U04_ITEM_ALIAS, U04_ITEM_ID, U04_WALKTHROUGH_CONFIG } from './config'
+import { deriveRunWalkthroughConfig, itemContentFromRow } from './derive/deriveConfig'
 import { GuidedConfigurationError, GuidedFlowError } from './errors'
 import { buildGenerationRequest } from './generation/provider'
 import { resolveGuidedStepProvider } from './generation/resolve'
@@ -37,10 +39,14 @@ import {
   insertStepEvent,
 } from './sessionStore'
 import { GUIDED_MODES, GUIDED_STEP_IDS } from './types'
+import { requireOwnedRunChain } from '../loop/guards'
+import { runDraftFromRow } from '../loop/queries'
+import type { GuidedSessionRow } from '../db/schema'
 import type { GuidedFeedbackStepPayload, GuidedMode, GuidedPosition, GuidedStepId } from './types'
+import type { RunDraftView } from '../loop/queries'
 import type { GuidedGenerationFailure } from './generation/provider'
 import type { GuidedReflectionProvenance } from './validators'
-import type { GuidedItemContent, GuidedStepDefinition, GuidedWalkthrough, GuidedWalkthroughState } from './walkthrough'
+import type { GuidedItemContent, GuidedStepDefinition, GuidedWalkthrough, GuidedWalkthroughConfig, GuidedWalkthroughState } from './walkthrough'
 
 export interface GuidedRevisionView {
   revisionId: string
@@ -67,6 +73,8 @@ export interface GuidedReflectionView {
 /** What the walkthrough screen renders, derived entirely from persisted state. */
 export interface GuidedSessionView {
   guidedSessionId: string
+  /** OD-14: the analysis run this walkthrough derives from — null for a demo session. */
+  runId: string | null
   mode: GuidedMode
   policyVersion: string
   sessionVersion: number
@@ -82,6 +90,13 @@ export interface GuidedSessionView {
   restartConfirmationPrompt: string
   revision: GuidedRevisionView | null
   completionMessage: string | null
+  /**
+   * OD-14 (W04): the composed feedback text — the verbatim content
+   * feedback_shown stores — rendered as the delivery step's summary, so the
+   * student sees exactly what the record keeps. Null for a demo session,
+   * which scripts its own coaching.
+   */
+  deliverySummary: string | null
 }
 
 export interface GuidedGenerationOutcome {
@@ -127,7 +142,7 @@ export async function getGuidedSessionViewAction(input: {
   const guidedSessionId = expectString(input.guidedSessionId, 'guidedSessionId')
   const userId = expectString(input.userId, 'userId')
   const row = getOwnedGuidedSession(guidedSessionId, userId)
-  const config = configForSession(row)
+  const { config, run } = configForSession(row, userId)
   const machine = replayFor(row, config)
   const stepEvents = getGuidedStepEvents(guidedSessionId)
 
@@ -141,6 +156,7 @@ export async function getGuidedSessionViewAction(input: {
 
   return {
     guidedSessionId,
+    runId: row.runId,
     mode: expectEnum(row.mode, GUIDED_MODES, 'mode') as GuidedMode,
     policyVersion: row.policyVersion,
     sessionVersion: row.sessionVersion,
@@ -169,6 +185,9 @@ export async function getGuidedSessionViewAction(input: {
           }
         : null,
     completionMessage: machine.getState().position === 'completion' ? config.completionMessage : null,
+    // The composed feedback text, delivered verbatim on the correction step
+    // (W04) — the same string recordFeedbackShown stores in feedback_shown.
+    deliverySummary: run?.feedback ? composeFeedbackText(run.feedback) : null,
   }
 }
 
@@ -192,7 +211,7 @@ export async function answerGuidedStepAction(input: {
   }
 
   const row = getOwnedGuidedSession(guidedSessionId, userId)
-  const config = configForSession(row)
+  const { config } = configForSession(row, userId)
   const machine = replayFor(row, config)
   requirePosition(machine, stepId)
 
@@ -237,7 +256,7 @@ export async function notSureGuidedStepAction(input: {
   const stepId = expectEnum(input.stepId, GUIDED_STEP_IDS, 'stepId') as GuidedStepId
 
   const row = getOwnedGuidedSession(guidedSessionId, userId)
-  const config = configForSession(row)
+  const { config } = configForSession(row, userId)
   const machine = replayFor(row, config)
   const step = requirePosition(machine, stepId)
   if (!step.hint) {
@@ -268,7 +287,7 @@ export async function skipGuidedStepAction(input: {
   const stepId = expectEnum(input.stepId, GUIDED_STEP_IDS, 'stepId') as GuidedStepId
 
   const row = getOwnedGuidedSession(guidedSessionId, userId)
-  const config = configForSession(row)
+  const { config } = configForSession(row, userId)
   const machine = replayFor(row, config)
   const step = requirePosition(machine, stepId)
   if (!step.takeaway) {
@@ -299,7 +318,7 @@ export async function continueGuidedStepAction(input: {
   const userId = expectString(input.userId, 'userId')
 
   const row = getOwnedGuidedSession(guidedSessionId, userId)
-  const config = configForSession(row)
+  const { config } = configForSession(row, userId)
   const machine = replayFor(row, config)
   const from = machine.getState().position
   if (from === 'completion') {
@@ -336,7 +355,7 @@ export async function backGuidedStepAction(input: {
   const to = expectEnum(input.to, GUIDED_STEP_IDS, 'to') as GuidedStepId
 
   const row = getOwnedGuidedSession(guidedSessionId, userId)
-  const config = configForSession(row)
+  const { config } = configForSession(row, userId)
   const machine = replayFor(row, config)
   machine.back(to)
 
@@ -369,7 +388,7 @@ export async function generateGuidedFeedbackAction(input: {
   const stepId = expectEnum(input.stepId, GUIDED_STEP_IDS, 'stepId') as GuidedStepId
 
   const row = getOwnedGuidedSession(guidedSessionId, userId)
-  const config = configForSession(row)
+  const { config, run } = configForSession(row, userId)
 
   // Idempotent retry: the stored payload IS the student's feedback — re-show
   // it rather than minting a second event (A10; the unique index backs this).
@@ -382,6 +401,21 @@ export async function generateGuidedFeedbackAction(input: {
       modelId: existing.modelId,
       promptVersion: existing.promptVersion,
     }
+  }
+
+  // OD-14 (W02): the integrated walkthrough never calls the AI provider. Its
+  // per-step coaching is the config's derived, templated payload — composed
+  // from the run's own stored fields, validated exactly like generated
+  // output, then recorded under the RUN's model identity (the analysis that
+  // produced the words, not a step provider that does not exist here).
+  if (run) {
+    return deliverDerivedFeedback({
+      row,
+      config,
+      stepId,
+      modelId: run.modelId,
+      promptVersion: run.promptVersion,
+    })
   }
 
   try {
@@ -453,6 +487,54 @@ export async function generateGuidedFeedbackAction(input: {
 }
 
 /**
+ * The run-keyed delivery path (OD-14, W02): the derived templated payload
+ * enters through the same machine-and-validate door as generated output —
+ * nothing is shown or stored that the walkthrough's evidence rules reject —
+ * but no provider is consulted at any point. Rate limiting stays a demo-path
+ * concern; this path makes no generation attempt to limit.
+ */
+function deliverDerivedFeedback(input: {
+  row: GuidedSessionRow
+  config: GuidedWalkthroughConfig
+  stepId: GuidedStepId
+  modelId: string
+  promptVersion: string
+}): GuidedGenerationOutcome {
+  const machine = replayFor(input.row, input.config)
+  requirePosition(machine, input.stepId)
+  const payload = input.config.demoFeedback[input.stepId]
+
+  const registry = registryFor(input.config)
+  try {
+    registry.validatePayloadReferences(payload)
+    registry.verifyPayloadQuotes(payload.body)
+    machine.deliverFeedback(input.stepId, payload)
+  } catch (error) {
+    if (error instanceof ActionError) {
+      throw error
+    }
+    return {
+      ok: false,
+      failure: {
+        kind: 'validation',
+        message: error instanceof Error ? error.message : 'Derived feedback failed validation',
+        modelId: input.modelId,
+        promptVersion: input.promptVersion,
+      },
+    }
+  }
+
+  const recorded = recordGuidedFeedback({
+    guidedSessionId: input.row.id,
+    stepId: input.stepId,
+    modelId: input.modelId,
+    promptVersion: input.promptVersion,
+    payload,
+  })
+  return { ok: true, payload, deduped: recorded.deduped, modelId: input.modelId, promptVersion: input.promptVersion }
+}
+
+/**
  * The confirmed revision (A06/A10): original and revised answers committed as
  * separate rows with provenance, in the same transaction that moves the
  * walkthrough to completion. The confirmation prompt belongs to the UI; this
@@ -470,7 +552,7 @@ export async function saveGuidedRevisionAction(input: {
   const revisedOption = expectString(input.revisedOption, 'revisedOption')
 
   const row = getOwnedGuidedSession(guidedSessionId, userId)
-  const config = configForSession(row)
+  const { config } = configForSession(row, userId)
   const machine = replayFor(row, config)
 
   if (!config.item.options.some((option) => option.label === revisedOption)) {
@@ -499,23 +581,56 @@ export async function restartGuidedSessionAction(input: {
 
   const row = getOwnedGuidedSession(guidedSessionId, userId)
   const mode = expectEnum(row.mode, GUIDED_MODES, 'mode') as GuidedMode
-  resolveGuidedStepProvider(mode, U04_WALKTHROUGH_CONFIG)
+  // The unservable-mode refusal is a generation concern (A15); a run-keyed
+  // session generates nothing, so there is nothing to refuse for it.
+  if (row.runId === null) {
+    resolveGuidedStepProvider(mode, U04_WALKTHROUGH_CONFIG)
+  }
   const fresh = createGuidedSession({
     userId,
     sessionId: row.sessionId,
     mode,
     policyVersion: row.policyVersion,
     item: { itemId: row.itemId, itemAlias: row.itemAlias },
+    // OD-14: a run-keyed walkthrough restarts onto the SAME run — the link is
+    // immutable per row, so the new row carries it forward at its own insert.
+    runId: row.runId ?? undefined,
   })
   return { guidedSessionId: fresh.id, sessionVersion: fresh.sessionVersion }
 }
 
-/** The walkthrough config a session is served from — one item, one config (A14). */
-function configForSession(row: { itemId: string }) {
+/**
+ * The walkthrough config a session is served from (A14), with the run it
+ * derives from — null for a demo session. Demo sessions (no run) serve the
+ * U04 fixture as before. Run-keyed sessions (OD-14) derive the config from
+ * their analysis run — and re-verify the full ownership chain on every
+ * action (W07: foreign run ids 404 on route and action alike).
+ */
+function configForSession(
+  row: { runId: string | null; itemId: string },
+  userId: string,
+): { config: GuidedWalkthroughConfig; run: RunDraftView | null } {
+  if (row.runId !== null) {
+    const chain = requireOwnedRunChain(row.runId, userId)
+    const run = runDraftFromRow(chain.run)
+    if (chain.reflection.text === null || chain.attempt.selected === null) {
+      throw new GuidedConfigurationError(`Run "${row.runId}" lost its reflection or selection; the walkthrough cannot be derived`)
+    }
+    const config = deriveRunWalkthroughConfig({
+      run,
+      item: itemContentFromRow(chain.item),
+      reflectionText: chain.reflection.text,
+      selectedOption: chain.attempt.selected,
+    })
+    if (!config) {
+      throw new GuidedConfigurationError(`Run "${row.runId}" holds no breakdown; it does not open a walkthrough`)
+    }
+    return { config, run }
+  }
   if (row.itemId !== U04_ITEM_ID) {
     throw new GuidedConfigurationError(`No walkthrough config for item "${row.itemId}"`)
   }
-  return U04_WALKTHROUGH_CONFIG
+  return { config: U04_WALKTHROUGH_CONFIG, run: null }
 }
 
 function reflectionViewFor(
@@ -523,6 +638,12 @@ function reflectionViewFor(
   config: typeof U04_WALKTHROUGH_CONFIG,
   stepEvents: ReturnType<typeof getGuidedStepEvents>,
 ): GuidedReflectionView {
+  // OD-14: a run-keyed session's config carries the student's REAL reflection
+  // and selection (derived from the run's chain, never the U04 fixture) — the
+  // walkthrough displays them as-is, regardless of the run's demo/live stamp.
+  if (config.policyVersion === GUIDED_RUN_KEYED_POLICY_VERSION) {
+    return { text: config.reflection.text, saved: true, source: 'student', selectionProvenance: config.reflection.provenance, selectedOption: config.reflection.selectedOption }
+  }
   if (row.mode === 'demo') {
     return { text: config.reflection.text, saved: true, source: 'demo-fixture', selectionProvenance: config.reflection.provenance, selectedOption: config.reflection.selectedOption }
   }
@@ -537,7 +658,6 @@ function reflectionViewFor(
     selectedOption: config.reflection.selectedOption,
   }
 }
-
 /** Replays the session's persisted history into the state machine. */
 function replayFor(row: { id: string; currentStep: string }, config: Parameters<typeof replayGuidedWalkthrough>[0]) {
   const machine = replayGuidedWalkthrough(

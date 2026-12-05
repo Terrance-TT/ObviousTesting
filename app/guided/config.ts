@@ -18,6 +18,14 @@ import type { GuidedWalkthroughConfig } from './walkthrough'
 /** Stamped onto every guided session, step, feedback, and revision record (D4). */
 export const GUIDED_POLICY_VERSION = 'U04-1.0'
 
+/**
+ * OD-14: stamped onto run-keyed walkthrough sessions — those derived from a
+ * real analysis run rather than the U04 demo fixture. Distinct from the
+ * demo's version so the two are never confused in the inspector or the
+ * research record.
+ */
+export const GUIDED_RUN_KEYED_POLICY_VERSION = 'OD14-1.0'
+
 /** The brief's contract id for the U04 demo item (D1) — an alias for stored item B23. */
 export const U04_ITEM_ID = 'B23'
 export const U04_ITEM_ALIAS = 'ORBIT-DEMO-CONCUSSION-01'

@@ -1,9 +1,10 @@
 /**
- * Feedback, exactly as stored in feedback_shown, with the persistent
- * Provisional badge — then the loop's only branch: the decision-first probe
- * gate. When the run holds two or more live hypotheses whose next actions
- * differ, one skippable probe (templated, slot-filled deterministically) is
- * shown; otherwise the loop moves on silently.
+ * The post-walkthrough gate (OD-14): feedback delivery happens inside the
+ * run-keyed walkthrough, so this screen no longer re-presents the breakdown —
+ * it is the loop's only branch. When the run holds two or more live
+ * hypotheses whose next actions differ, one skippable probe (templated,
+ * slot-filled deterministically) is shown; otherwise the loop moves on
+ * silently toward the fresh question.
  */
 import { notFound } from 'next/navigation'
 import { shouldProbe } from '../../analysis/shouldProbe'
@@ -12,11 +13,8 @@ import { requireOwnedRun, requireSession } from '../../loop/guards'
 import { getFeedbackShown, getRunById, getItem, itemOptions, runDraftFromRow, getRunBaselineAttempt } from '../../loop/queries'
 import { getRelease } from '../../db/items'
 import { selectProbeTemplate, renderProbeQuestion, fillSlots } from '../../loop/probeRender'
-import { FeedbackCard } from '../../components/FeedbackCard'
 import { ProbeCard } from '../../components/ProbeCard'
-import { QuestionCard } from '../../components/QuestionCard'
 import SessionBadge from '../../components/SessionBadge'
-import type { ItemRow } from '../../db/schema'
 
 export const dynamic = 'force-dynamic'
 
@@ -34,17 +32,11 @@ export default async function Feedback({ params }: { params: Promise<{ runId: st
 
   const run = runDraftFromRow(runRow)
   const gate = shouldProbe(run)
-  // OD-12: passage, choices, and the student's selection for the collapsible reference.
-  const baseline = getRunBaselineAttempt(runId)
-  const item = getItem(baseline.itemId)
-  const options = itemOptions(item)
 
   if (!gate) {
     return (
       <main className="mx-auto max-w-content p-8">
         <SessionBadge />
-        <FeedbackCard text={shown.text} />
-        <ItemContext item={item} options={options} selectedLetter={baseline.selected ?? ''} />
         <form action={startFreshAction} className="mt-4">
           <input type="hidden" name="runId" value={runId} />
           <button
@@ -69,8 +61,6 @@ export default async function Feedback({ params }: { params: Promise<{ runId: st
   return (
     <main className="mx-auto max-w-content p-8">
       <SessionBadge />
-      <FeedbackCard text={shown.text} />
-      <ItemContext item={item} options={options} selectedLetter={baseline.selected ?? ''} />
       <form action={probeRespondAction} className="mt-6">
         <input type="hidden" name="runId" value={runId} />
         <input type="hidden" name="probeId" value={probe.template.probeId} />
@@ -84,31 +74,6 @@ export default async function Feedback({ params }: { params: Promise<{ runId: st
         />
       </form>
     </main>
-  )
-}
-
-/** OD-12: the question as a collapsed reference — native details, no JS, matching the
- * server-component style. Renders outside the feedback-text element, so the inspector's
- * verbatim-equality assertion on that text keeps holding by construction. */
-function ItemContext({ item, options, selectedLetter }: { item: ItemRow; options: string[]; selectedLetter: string }) {
-  return (
-    <details className="mt-6" data-testid="item-context">
-      <summary className="cursor-pointer text-sm font-medium text-stone-700">Review the question and your answer.</summary>
-      <div className="mt-3">
-        <QuestionCard
-          stem={item.stem}
-          stimulus={item.stimulus}
-          options={options}
-          selectedLetter={selectedLetter || undefined}
-          testIdPrefix="item-context-"
-          provenance={{
-            itemVersion: item.itemVersion,
-            rightsStatus: item.rightsStatus,
-            rightsStatusVerbatim: item.rightsStatusVerbatim,
-          }}
-        />
-      </div>
-    </details>
   )
 }
 
