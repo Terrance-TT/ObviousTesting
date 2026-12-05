@@ -16,11 +16,20 @@
  * Modifiers) appear in the fourth group, "Not reading — excluded", with the
  * matched label as the reason, and carry no reflection box — analysis can
  * never run on them.
+ * OD-19: Q11's graph stem quarantines — the "Quarantined — source incomplete"
+ * group renders it with no reflection box, the reconciliation line counts it,
+ * and it never blocks the all-answered gate. Q7's underlined-sentence stem
+ * flags amber: the passage carries no underline markup.
  */
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, test } from '@playwright/test'
-import { EXCLUDED_WRONG, READING_WRONG, consentAs, fixtureExport } from './uploadFixture'
+import { EXCLUDED_TOTAL, EXCLUDED_WRONG, QUARANTINED, READING_WRONG, UNDERLINE_FLAGGED, consentAs, fixtureExport } from './uploadFixture'
+
+const STEM_BY_NUMBER: Record<number, string> = {
+  5: 'Which choice best states the main purpose of the text?',
+  15: 'Which choice most logically completes the text?',
+}
 
 test('upload grades the export and analyzes only the wrong reading questions', async ({ page }) => {
   await consentAs(page, 'Upload E2E')
@@ -35,7 +44,8 @@ test('upload grades the export and analyzes only the wrong reading questions', a
 
   // Results: the reconciliation line, the grouping, the wrong-only forms.
   await expect(page.getByTestId('reconciliation-line')).toContainText('26 of 27')
-  await expect(page.getByTestId('reconciliation-line')).toContainText('2 of 26 not reading')
+  await expect(page.getByTestId('reconciliation-line')).toContainText('14 of 26 not reading')
+  await expect(page.getByTestId('reconciliation-line')).toContainText('1 of 26 quarantined')
   const resultsUrl = page.url()
   await expect(page.getByTestId('not-captured-list')).toContainText('25')
   // Only the wrong READING questions render as wrong rows with reflection forms.
@@ -50,7 +60,7 @@ test('upload grades the export and analyzes only the wrong reading questions', a
   for (const n of READING_WRONG) {
     const card = page.getByTestId(`wrong-${n}`)
     await expect(card.getByTestId('question-stimulus')).toContainText(`Synthetic passage for e2e question ${n}.`)
-    await expect(card.getByTestId('question-stem')).toContainText(`Which choice completes e2e question ${n}?`)
+    await expect(card.getByTestId('question-stem')).toContainText(STEM_BY_NUMBER[n]!)
     for (const [letter, text] of [
       ['A', `first choice of e2e question ${n}`],
       ['B', `second choice of e2e question ${n}`],
@@ -68,15 +78,37 @@ test('upload grades the export and analyzes only the wrong reading questions', a
     await expect(card.getByTestId(`wrong-context-${n}-option-C`)).not.toHaveAttribute('data-correct')
   }
 
-  await expect(page.getByTestId('correct-list')).toContainText('22')
+  await expect(page.getByTestId('correct-list')).toContainText('Question 6')
+  // OD-19 — the correct group holds only reading questions: grammar Q22 sits
+  // in the excluded group and graph-stem Q11 in the quarantined group.
+  await expect(page.getByTestId('correct-list')).not.toContainText('Question 22')
+  await expect(page.getByTestId('correct-list')).not.toContainText('Question 11')
   // Correct questions offer no reflection form — only wrong reading ones do.
   expect(await page.locator('[data-testid^="reflection-input-"]').count()).toBe(READING_WRONG.length)
+
+  // OD-19 — the amber underline-missing flag: Q7's stem references an
+  // underlined sentence the synthetic passage does not mark up.
+  await expect(page.getByTestId('underline-missing-line')).toContainText(`question ${UNDERLINE_FLAGGED.join(', ')}`)
+  await expect(page.getByTestId('underline-missing-line')).toContainText('no underline markup')
+
+  // OD-19 — the quarantined group: the graph-stem question, graded but never
+  // reflected on or analyzed, no reflection box on it.
+  await expect(page.getByTestId('quarantined-list')).toBeVisible()
+  await expect(page.locator('li[data-testid^="quarantined-"]')).toHaveCount(QUARANTINED.length)
+  await expect(page.getByTestId('quarantined-11')).toContainText('source incomplete')
+  await expect(page.getByTestId('quarantined-11')).toContainText('correct')
+  for (const n of QUARANTINED) {
+    await expect(page.getByTestId(`reflection-input-${n}`)).toHaveCount(0)
+    await expect(page.getByTestId(`analyze-${n}`)).toHaveCount(0)
+  }
 
   // OD-18 — the fourth group: the wrong non-reading questions, with number,
   // domain, and the matched label as the reason. No reflection box on an
   // excluded question, and it never blocks the all-answered gate.
   await expect(page.getByTestId('not-reading-list')).toBeVisible()
-  await expect(page.locator('li[data-testid^="excluded-"]')).toHaveCount(EXCLUDED_WRONG.length)
+  // Every non-reading question lands here, wrong or correct — 14 of the 26
+  // captured: 2 wrong (17, 20) and 12 correct.
+  await expect(page.locator('li[data-testid^="excluded-"]')).toHaveCount(EXCLUDED_TOTAL)
   await expect(page.getByTestId('excluded-17')).toContainText('Vocabulary')
   await expect(page.getByTestId('excluded-17')).toContainText('wrong')
   await expect(page.getByTestId('excluded-20')).toContainText('Misplaced Modifiers')

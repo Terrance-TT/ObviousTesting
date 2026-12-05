@@ -25,7 +25,7 @@ import {
 } from '../app/upload/uploadActions'
 import { analysisRuns } from '../app/db/schema'
 import { validateUpload, UPLOAD_MAX_BYTES, type ValidatedUpload } from '../app/upload/validateUpload'
-import { classifyReadingRelevance, isReadingScope, type ReadingRelevance } from '../app/upload/readingRelevance'
+import { isReadingScope, readingRelevanceOf } from '../app/upload/readingRelevance'
 
 let sqlite: Database
 let db: OrbitDatabase
@@ -57,12 +57,50 @@ interface FixtureQuestion {
   extra?: Record<string, unknown>
 }
 
+/** Realistic per-type stems in the real export's shapes, keyed by question number (OD-19). */
+const STEM_BY_NUMBER: Record<number, string> = {
+  1: 'Which choice completes the text with the most logical and precise word or phrase?',
+  2: 'As used in the text, what does "migration" most nearly mean?',
+  3: 'Which choice best states the main purpose of the text?',
+  4: 'Which choice completes the text so that it conforms to the conventions of Standard English?',
+  5: 'Which choice best states the main purpose of the text?',
+  6: 'According to the text, what change has the organization undergone?',
+  7: 'Which choice best describes the function of the underlined sentence in the text as a whole?',
+  8: 'Which finding, if true, would most directly weaken the student\u2019s claim?',
+  9: 'Which choice completes the text with the most logical transition?',
+  10: 'Which choice most effectively uses relevant information from the notes to accomplish this goal?',
+  11: 'Which choice most effectively uses data from the graph to complete the text?',
+  12: 'Which choice most logically completes the text?',
+  13: 'Which choice most logically completes the text?',
+  14: 'Which choice best describes the overall structure of the text?',
+  15: 'Which choice most logically completes the text?',
+  16: 'Which choice completes the text so that it conforms to the conventions of Standard English?',
+  17: 'Which choice completes the text with the most logical and precise word or phrase?',
+  18: 'Which quotation from the text most effectively illustrates the claim?',
+  19: 'Which choice completes the text so that it conforms to the conventions of Standard English?',
+  20: 'Which choice completes the text so that it conforms to the conventions of Standard English?',
+  21: 'Which choice completes the text so that it conforms to the conventions of Standard English?',
+  22: 'Which choice completes the text so that it conforms to the conventions of Standard English?',
+  23: 'Which choice completes the text with the most logical and precise word or phrase?',
+  24: 'Based on the text, why did the civilization collapse?',
+  26: 'Which choice most effectively uses relevant information from the notes to accomplish this goal?',
+  27: 'Which choice completes the text so that it conforms to the conventions of Standard English?',
+}
+
+/** The vocabulary-stemmed questions carry single-word options, as the real export's do. */
+const SINGLE_WORD_OPTION_NUMBERS = new Set([1, 2, 17, 23])
+
 /**
  * A DragonPrep-1.0-shaped export with the sample's verified counts: questions
  * 1..27 minus 25 (timeout), four wrong (5, 15, 17, 20). Defaults make every
- * field valid; each test overrides one thing. The default domain is a READING
- * one ('Evidence') so the fixture's wrong questions sit in the reflection and
- * analysis gates by default — OD-18 exclusion tests override it explicitly.
+ * field valid; each test overrides one thing. OD-19 — the stems are realistic
+ * per-type stems in the real export's shapes (a synthetic stem like "Which
+ * choice completes e2e question 5?" matches no real pattern and would classify
+ * unrecognized_stem, sitting outside every gate): the wrong reading questions
+ * (5, 15) sit in the reflection and analysis gates; the wrong non-reading
+ * questions (17 vocabulary, 20 grammar) land in "Not reading — excluded"; Q7's
+ * underlined-sentence stem flags underline-missing; Q11's graph stem
+ * quarantines (source incomplete) while still grading normally.
  */
 function fixtureExport(overrides: FixtureQuestion[] = []): Buffer {
   const wrongNumbers = new Set([5, 15, 17, 20])
@@ -81,13 +119,20 @@ function fixtureExport(overrides: FixtureQuestion[] = []): Buffer {
       correctAnswer,
       isCorrect,
       passageText: `Passage text for synthetic question ${n}, long enough to stand in for a real capture.`,
-      stem: `Which choice maintains the style of question ${n}?`,
-      options: [
-        { label: 'A', text: `first choice of question ${n}` },
-        { label: 'B', text: `second choice of question ${n}` },
-        { label: 'C', text: `third choice of question ${n}` },
-        { label: 'D', text: `fourth choice of question ${n}` },
-      ],
+      stem: STEM_BY_NUMBER[n] ?? `Which choice answers synthetic question ${n}?`,
+      options: SINGLE_WORD_OPTION_NUMBERS.has(n)
+        ? [
+            { label: 'A', text: 'adjustment' },
+            { label: 'B', text: 'acclaim' },
+            { label: 'C', text: 'notion' },
+            { label: 'D', text: 'innovation' },
+          ]
+        : [
+            { label: 'A', text: `first choice of question ${n}` },
+            { label: 'B', text: `second choice of question ${n}` },
+            { label: 'C', text: `third choice of question ${n}` },
+            { label: 'D', text: `fourth choice of question ${n}` },
+          ],
       captureStatus: override.captureStatus ?? 'ok',
       rationaleText: 'The passage states the opposite of the chosen option.',
       difficulty: override.difficulty ?? 'Easy',
@@ -355,14 +400,21 @@ function wrongItemIdsOf(uploadId: string): Array<{ questionNumber: number; itemI
     itemId: string
     questionNumber: number
     domain: string
-    readingRelevance?: ReadingRelevance
   }>
-  // The gate's map is reading-wrong only (OD-18): mirror that here so the
-  // helper names items the product would actually accept.
-  return metadata
-    .filter((m) => [5, 15, 17, 20].includes(m.questionNumber))
-    .filter((m) => isReadingScope(m.readingRelevance ?? classifyReadingRelevance(m.domain)))
-    .map((m) => ({ questionNumber: m.questionNumber, itemId: m.itemId }))
+  const metaByItemId = new Map(metadata.map((m) => [m.itemId, m]))
+  // The gate's map is reading-wrong only (OD-19): mirror production —
+  // re-classify each stored item's content on read; a quarantined or excluded
+  // wrong question never names an item the product would accept.
+  return getUploadItems(uploadId)
+    .filter((item) => [5, 15, 17, 20].includes(metaByItemId.get(item.itemId)?.questionNumber ?? -1))
+    .filter((item) => {
+      const meta = metaByItemId.get(item.itemId)
+      if (!meta) {
+        return false
+      }
+      return isReadingScope(readingRelevanceOf({ stem: item.stem, stimulus: item.stimulus, options: item.options, domain: meta.domain }))
+    })
+    .map((item) => ({ questionNumber: metaByItemId.get(item.itemId)!.questionNumber, itemId: item.itemId }))
 }
 
 describe('upload flow — the wrong-only and all-answered gates', () => {
@@ -392,12 +444,12 @@ describe('upload flow — the wrong-only and all-answered gates', () => {
   it('blocks analysis until every wrong question has a reflection (all-answered gate, D-C)', async () => {
     const uploadId = await importFixture()
     const wrong = wrongItemIdsOf(uploadId)
-    await reflectUploadedQuestion({ uploadId, itemId: wrong[0]!.itemId, userId: seeded.userId, text: 'first reflection' })
-    await reflectUploadedQuestion({ uploadId, itemId: wrong[1]!.itemId, userId: seeded.userId, text: 'second reflection' })
+    const q5 = wrong.find((w) => w.questionNumber === 5)!
+    const q15 = wrong.find((w) => w.questionNumber === 15)!
+    await reflectUploadedQuestion({ uploadId, itemId: q5.itemId, userId: seeded.userId, text: 'first reflection' })
     expect(allWrongQuestionsReflected(uploadId)).toBe(false)
-    expect(unreflectedWrongQuestions(uploadId).sort()).toEqual([17, 20])
-    const anyWrongItem = wrong[2]!
-    await expect(() => reflectionToAnalyze({ uploadId, itemId: anyWrongItem.itemId })).toThrow(/needs a reflection/)
+    expect(unreflectedWrongQuestions(uploadId)).toEqual([15])
+    await expect(() => reflectionToAnalyze({ uploadId, itemId: q15.itemId })).toThrow(/needs a reflection/)
   })
 
   it('reports zero missing when every wrong question has a reflection', async () => {
@@ -418,8 +470,9 @@ describe('upload flow — the wrong-only and all-answered gates', () => {
     // The Analyze click validates and redirects; the analyze screen's AutoRun
     // owns run minting. A run created here — inside a server action — blocked
     // the POST for a whole live-provider run with no loading state, so the
-    // button read as dead. The reflection count stays at four and the runs
-    // table stays empty: nothing analyzed behind the click.
+    // button read as dead. The reflection count stays at the reading-wrong
+    // count (two) and the runs table stays empty: nothing analyzed behind the
+    // click.
     const reflectionIds = wrong.map((w) => reflectionToAnalyze({ uploadId, itemId: w.itemId }))
     for (const reflectionId of reflectionIds) {
       expect(reflectionId).toBeTruthy()
@@ -437,13 +490,13 @@ describe('upload flow — the wrong-only and all-answered gates', () => {
     expect(() => reflectionToAnalyze({ uploadId, itemId: correctItemId })).toThrow(/not a wrong question/)
   })
 })
-// --- OD-18 — the reading-only filter ---------------------------------------
+// --- OD-19 — the stem-driven filter ---------------------------------------
 
 interface StoredMeta {
   itemId: string
   questionNumber: number
   domain: string
-  readingRelevance: { status: string; matchedLabel: string; reason: string }
+  readingRelevance: { status: string; matchedLabel: string; reason: string; taskType?: string; underlineMissing?: boolean }
 }
 
 async function importWith(overrides: FixtureQuestion[]): Promise<string> {
@@ -458,39 +511,100 @@ function storedMeta(uploadId: string): StoredMeta[] {
   return JSON.parse(getUpload(uploadId)!.questionMetadata) as StoredMeta[]
 }
 
-describe('OD-18 — reading-relevance classification at import', () => {
-  it('persists readingRelevance per question with the matched verbatim label as the reason', async () => {
+describe('OD-19 — stem-driven classification at import', () => {
+  it('persists the v2 classification per question: reading, flagged, quarantined, and excluded entries', async () => {
     const uploadId = await importFixture()
     const meta = storedMeta(uploadId)
     expect(meta).toHaveLength(26)
-    for (const m of meta) {
-      expect(m.readingRelevance.status).toBe('reading')
-      expect(m.readingRelevance.matchedLabel).toBe(m.domain)
-      expect(m.readingRelevance.reason).toBeTruthy()
-    }
+    // Wrong reading questions sit in the gates.
+    const q5 = meta.find((m) => m.questionNumber === 5)!
+    expect(q5.readingRelevance.status).toBe('reading')
+    expect(q5.readingRelevance.reason).toBeTruthy()
+    // Q7's underlined-sentence stem flags: the passage carries no markup.
+    const q7 = meta.find((m) => m.questionNumber === 7)!
+    expect(q7.readingRelevance.status).toBe('reading')
+    expect(q7.readingRelevance.underlineMissing).toBe(true)
+    // Q11's graph stem quarantines — the export carries no data for the graph.
+    const q11 = meta.find((m) => m.questionNumber === 11)!
+    expect(q11.readingRelevance.status).toBe('quarantined')
+    expect(q11.readingRelevance.reason).toMatch(/source_incomplete/)
+    // Vocabulary, transitions, grammar, and notes stems are excluded.
+    const q17 = meta.find((m) => m.questionNumber === 17)!
+    expect(q17.readingRelevance.status).toBe('excluded')
+    expect(q17.readingRelevance.taskType).toBe('vocabulary')
+    const q9 = meta.find((m) => m.questionNumber === 9)!
+    expect(q9.readingRelevance.status).toBe('excluded')
+    expect(q9.readingRelevance.taskType).toBe('transitions')
+    // The domain label rides along verbatim as the secondary signal — even
+    // when, as here, the fixture's label does not name the real task type.
+    expect(q17.readingRelevance.matchedLabel).toBe('Evidence')
   })
 
   it('grades an excluded wrong question normally while recording the excluded classification', async () => {
-    const uploadId = await importWith([{ questionNumber: 17, domain: 'Vocabulary' }])
+    const uploadId = await importFixture()
     const upload = getUpload(uploadId)!
     // Grading is untouched: the vocabulary question is still wrong of 4.
     expect(upload.wrongCount).toBe(4)
     const q17 = storedMeta(uploadId).find((m) => m.questionNumber === 17)!
     expect(q17.readingRelevance.status).toBe('excluded')
-    expect(q17.readingRelevance.matchedLabel).toBe('Vocabulary')
     expect(q17.readingRelevance.reason).toMatch(/vocabulary/)
   })
 
-  it('persists the unknown classification for an unlisted domain — included, flagged', async () => {
-    const uploadId = await importWith([{ questionNumber: 9, domain: 'Rhetorical Synthesis' }])
+  it('persists an unrecognized stem as excluded — never silently included', async () => {
+    const uploadId = await importWith([{ questionNumber: 9, extra: { stem: 'Which choice answers synthetic question 9?' } }])
     const q9 = storedMeta(uploadId).find((m) => m.questionNumber === 9)!
-    expect(q9.readingRelevance.status).toBe('unknown')
-    expect(q9.readingRelevance.matchedLabel).toBe('Rhetorical Synthesis')
-    expect(q9.readingRelevance.reason).toMatch(/flagged for review/)
-    // Included: an unknown-domain question is graded like any other; it sits
-    // in the gates only when wrong. Q9 is correct here, so the wrong set is
-    // unchanged.
-    expect(unreflectedWrongQuestions(uploadId)).toEqual([5, 15, 17, 20])
+    expect(q9.readingRelevance.status).toBe('excluded')
+    expect(q9.readingRelevance.reason).toMatch(/unrecognized_stem/)
+    // Out of the gates: Q9 is correct anyway here; the wrong set is unchanged.
+    expect(unreflectedWrongQuestions(uploadId)).toEqual([5, 15])
+  })
+
+  it('keeps a quarantined wrong question in the denominator but out of reflection and analysis, never blocking the all-answered gate', async () => {
+    // Q11 (graph stem, quarantined) wrong: graded (5 wrong of 26), yet the
+    // reflection gate names only the reading wrong questions.
+    const uploadId = await importWith([{ questionNumber: 11, studentAnswer: 'A' }])
+    expect(getUpload(uploadId)!.wrongCount).toBe(5)
+    expect(unreflectedWrongQuestions(uploadId)).toEqual([5, 15])
+
+    // A quarantined question can never be reflected or analyzed, whichever id
+    // is posted — it is not a wrong question of the upload.
+    const q11Item = storedMeta(uploadId).find((m) => m.questionNumber === 11)!.itemId
+    await expect(
+      reflectUploadedQuestion({ uploadId, itemId: q11Item, userId: seeded.userId, text: 'should be refused' }),
+    ).rejects.toThrow(/not a wrong question/)
+    expect(() => reflectionToAnalyze({ uploadId, itemId: q11Item })).toThrow(/not a wrong question/)
+
+    // Reflecting only the reading wrong questions opens the gate: the
+    // quarantined wrong question never blocks it.
+    for (const w of wrongItemIdsOf(uploadId)) {
+      await reflectUploadedQuestion({ uploadId, itemId: w.itemId, userId: seeded.userId, text: `reflection for ${w.questionNumber}` })
+    }
+    expect(allWrongQuestionsReflected(uploadId)).toBe(true)
+  })
+
+  it('re-classifies on read: a stored OD-18 "Logical Completion → excluded" decision no longer shadows the v2 logic', async () => {
+    // Q13's stem is inference ("most logically completes the text") with
+    // sentence-length options — reading under v2. The stored decision below is
+    // exactly what OD-18 froze into questionMetadata for that domain.
+    const uploadId = await importWith([{ questionNumber: 13, studentAnswer: 'A' }])
+    const metadata = JSON.parse(getUpload(uploadId)!.questionMetadata) as Array<Record<string, unknown>>
+    const q13 = metadata.find((m) => m.questionNumber === 13) as { readingRelevance: Record<string, string> }
+    q13.readingRelevance = {
+      status: 'excluded',
+      matchedLabel: 'Logical Completion',
+      reason: 'word-choice-in-context — the same "most logical and precise word" stem as vocabulary',
+    }
+    db.update(uploads)
+      .set({ questionMetadata: JSON.stringify(metadata) })
+      .where(eq(uploads.id, uploadId))
+      .run()
+
+    // The stale stored exclusion is audit trail only: the gate reads the
+    // question's stored content and keeps the inference question in scope.
+    expect(unreflectedWrongQuestions(uploadId)).toEqual([5, 13, 15])
+    const q13Item = (metadata.find((m) => m.questionNumber === 13) as { itemId: string }).itemId
+    await reflectUploadedQuestion({ uploadId, itemId: q13Item, userId: seeded.userId, text: 'accepted under v2' })
+    expect(unreflectedWrongQuestions(uploadId)).toEqual([5, 15])
   })
 })
 

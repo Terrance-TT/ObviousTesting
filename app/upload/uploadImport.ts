@@ -134,11 +134,11 @@ export async function importUpload(input: ImportUploadInput): Promise<ImportUplo
             questionNumber: q.questionNumber,
             domain: q.domain,
             difficulty: q.difficulty ?? null,
-            // OD-18 — the import-time reading-relevance decision, stored per
-            // question with the matched table label as the reason (the
-            // verbatim-domain pattern). Grading is untouched; this governs
-            // only reflection and analysis.
-            readingRelevance: classifyReadingRelevance(q.domain),
+            // OD-19 — the import-time classification from the full question
+            // content (stem-driven; the domain rides along as a secondary
+            // signal), stored per question as an audit trail. Grading is
+            // untouched; every read re-classifies from stored content.
+            readingRelevance: classifyReadingRelevance(q),
           })),
         ),
         createdAt,
