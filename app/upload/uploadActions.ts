@@ -21,7 +21,7 @@ import { ActionError, expectString } from '../actions/validate'
 import { submitReflection } from '../actions/reflections'
 import { getDb } from '../db/client'
 import { attempts, reflections } from '../db/schema'
-import { readingRelevanceOf, isReadingScope, type ReadingRelevance } from './readingRelevance'
+import { readingRelevanceOf, isReadingScope } from './readingRelevance'
 import { importUpload, getUpload, getUploadItems, type ImportUploadResult } from './uploadImport'
 import { validateUpload, type ValidatedUpload } from './validateUpload'
 
@@ -155,12 +155,16 @@ export function newUploadId(): string {
 }
 
 /** Question number → imported item id for the upload's WRONG READING questions
- * (OD-18: excluded questions — vocabulary and other non-reading domains —
- * are graded and shown, but never require reflection and never enter
- * analysis). The wrong set is read off the stored rows — the upload's
- * imported items whose attempt recorded is_correct = 0 — so the gate can
- * never be talked into reflecting on a correct question by a posted id: an
- * item absent from this map (or from the upload entirely) is refused. */
+ * (OD-19: quarantined and excluded questions — vocabulary, grammar, and other
+ * non-reading stems, plus source-incomplete chart items — are graded and
+ * shown, but never require reflection and never enter analysis). The
+ * classification is re-derived on read from the item's stored question
+ * content; the import-time decision in the metadata is an audit trail only,
+ * so a stored pre-OD-19 classification never shadows the current logic.
+ * The wrong set is read off the stored rows — the upload's imported items
+ * whose attempt recorded is_correct = 0 — so the gate can never be talked
+ * into reflecting on a correct question by a posted id: an item absent from
+ * this map (or from the upload entirely) is refused. */
 function wrongItemIdsOf(uploadId: string): Map<number, string> {
   const upload = getUpload(uploadId)
   const map = new Map<number, string>()
@@ -171,7 +175,6 @@ function wrongItemIdsOf(uploadId: string): Map<number, string> {
     itemId: string
     questionNumber: number
     domain: string
-    readingRelevance?: ReadingRelevance
   }>
   const metaByItemId = new Map(metadata.map((m) => [m.itemId, m]))
   const db = getDb()
@@ -180,9 +183,9 @@ function wrongItemIdsOf(uploadId: string): Map<number, string> {
     if (meta === undefined) {
       continue
     }
-    // Reading-scope only: an excluded question is out of the gate even when
-    // wrong; an unknown domain stays in and is flagged on the results screen.
-    if (!isReadingScope(readingRelevanceOf(meta))) {
+    // Reading-scope only, re-classified from the stored question content:
+    // an excluded or quarantined question is out of the gate even when wrong.
+    if (!isReadingScope(readingRelevanceOf({ stem: item.stem, stimulus: item.stimulus, options: item.options, domain: meta.domain }))) {
       continue
     }
     const attempt = db.select().from(attempts).where(eq(attempts.itemId, item.itemId)).get()

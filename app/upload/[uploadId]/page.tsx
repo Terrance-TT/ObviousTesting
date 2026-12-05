@@ -29,9 +29,12 @@ interface QuestionMeta {
   questionNumber: number
   domain: string
   difficulty: string | null
-  /** OD-18 — the import-time reading-relevance decision, with the matched table label as the reason. */
-  readingRelevance: ReadingRelevance
 }
+
+/** One classified question: the stored metadata plus the relevance re-derived
+ * on read from the question's stored content (OD-19 — the import-time
+ * decision in the metadata is an audit trail only). */
+type ClassifiedMeta = QuestionMeta & { relevance: ReadingRelevance }
 
 /**
  * OD-17 — the display context one wrong question renders alongside its
@@ -74,22 +77,27 @@ export default async function UploadResults({
   const itemsRows = getUploadItems(uploadId)
 
   // The groups, off the stored rows: an item's attempt holds the grade.
-  // OD-18 — excluded (non-reading) questions form their own group regardless
-  // of grade; they never require reflection and never enter analysis.
-  const correct: Array<QuestionMeta> = []
-  const wrong: Array<QuestionMeta> = []
-  const excluded: Array<{ meta: QuestionMeta; wrong: boolean }> = []
+  // OD-19 — the classification is re-derived on read from the question's
+  // stored content (the import-time decision is an audit trail only), and
+  // questions split four ways: wrong reading, correct reading, excluded
+  // (non-reading), and quarantined (source incomplete — never analyzed).
+  const correct: Array<ClassifiedMeta> = []
+  const wrong: Array<ClassifiedMeta> = []
+  const excluded: Array<{ meta: ClassifiedMeta; wrong: boolean }> = []
+  const quarantined: Array<{ meta: ClassifiedMeta; wrong: boolean }> = []
   const contextByItemId = new Map<string, QuestionContext>()
   for (const item of itemsRows) {
     const stored = metadata.find((m) => m.itemId === item.itemId)
     if (!stored) {
       continue
     }
-    // Legacy rows (pre-OD-18) carry no stored decision — classify on read.
-    const meta: QuestionMeta = { ...stored, readingRelevance: readingRelevanceOf(stored) }
+    const relevance = readingRelevanceOf({ stem: item.stem, stimulus: item.stimulus, options: item.options, domain: stored.domain })
+    const meta: ClassifiedMeta = { ...stored, relevance }
     const attempt = getDb().select().from(attempts).where(eq(attempts.itemId, item.itemId)).get()
     const isWrong = attempt?.isCorrect !== 1
-    if (!isReadingScope(meta.readingRelevance)) {
+    if (relevance.status === 'quarantined') {
+      quarantined.push({ meta, wrong: isWrong })
+    } else if (!isReadingScope(relevance)) {
       excluded.push({ meta, wrong: isWrong })
     } else {
       ;(isWrong ? wrong : correct).push(meta)
@@ -114,9 +122,13 @@ export default async function UploadResults({
   wrong.sort((a, b) => a.questionNumber - b.questionNumber)
   correct.sort((a, b) => a.questionNumber - b.questionNumber)
   excluded.sort((a, b) => a.meta.questionNumber - b.meta.questionNumber)
-  // Unknown domains are included in the reading scope but flagged for review,
-  // so a future exporter label cannot silently pass as reading.
-  const flaggedUnknown = metadata.filter((m) => readingRelevanceOf(m).status === 'unknown')
+  quarantined.sort((a, b) => a.meta.questionNumber - b.meta.questionNumber)
+  // In-scope questions whose stem references underlined text the passage does
+  // not mark up — the student cannot see which sentence is at issue. Analyzed
+  // normally, but flagged amber (the unknown-domain-line pattern).
+  const flaggedUnderline = [...wrong, ...correct]
+    .filter((m) => m.relevance.underlineMissing)
+    .sort((a, b) => a.questionNumber - b.questionNumber)
 
   // Reflection state per wrong question, for the forms and the gate display.
   const reflectionTextByItemId = new Map<string, string>()
@@ -132,7 +144,17 @@ export default async function UploadResults({
   const missing = unreflectedWrongQuestions(uploadId)
   const allReflected = allWrongQuestionsReflected(uploadId)
 
-  const reconciliation = `Reconciliation: ${metadata.length} of ${upload.summaryTotalQuestions} questions captured${notCaptured.length > 0 ? `; ${notCaptured.length} failed capture${notCaptured.length === 1 ? '' : 's'} excluded` : ''}; ${excluded.length > 0 ? `${excluded.length} of ${metadata.length} not reading — excluded from reflection and analysis` : 'all captured questions are reading questions'}.`
+  // OD-19 — three scope cases in the reconciliation line: excluded,
+  // quarantined, and the all-reading case. Quarantined questions are counted
+  // and described here rather than silently dropped.
+  const scopeParts: string[] = []
+  if (excluded.length > 0) {
+    scopeParts.push(`${excluded.length} of ${metadata.length} not reading — excluded from reflection and analysis`)
+  }
+  if (quarantined.length > 0) {
+    scopeParts.push(`${quarantined.length} of ${metadata.length} quarantined — source incomplete, shown but never reflected on or analyzed`)
+  }
+  const reconciliation = `Reconciliation: ${metadata.length} of ${upload.summaryTotalQuestions} questions captured${notCaptured.length > 0 ? `; ${notCaptured.length} failed capture${notCaptured.length === 1 ? '' : 's'} excluded` : ''}; ${scopeParts.length > 0 ? scopeParts.join('; ') : 'all captured questions are reading questions'}.`
   const mismatchLine =
     flagMismatches.length > 0
       ? `Note: the exporter's correct/incorrect flag disagreed with the re-derived grade on question${flagMismatches.length === 1 ? '' : 's'} ${flagMismatches.join(', ')} — the re-derived grade is used.`
@@ -155,11 +177,11 @@ export default async function UploadResults({
           {error}
         </p>
       ) : null}
-      {flaggedUnknown.length > 0 ? (
-        <p className="mt-2 text-sm text-amber-800" data-testid="unknown-domain-line">
-          Flagged for review: question{flaggedUnknown.length === 1 ? '' : 's'}{' '}
-          {flaggedUnknown.map((m) => m.questionNumber).join(', ')} — domain not in the mapping table; included in the
-          reading scope.
+      {flaggedUnderline.length > 0 ? (
+        <p className="mt-2 text-sm text-amber-800" data-testid="underline-missing-line">
+          Flagged for review: question{flaggedUnderline.length === 1 ? '' : 's'}{' '}
+          {flaggedUnderline.map((m) => m.questionNumber).join(', ')} — the stem references an underlined sentence, but
+          the passage carries no underline markup, so it is not visible which sentence is at issue.
         </p>
       ) : null}
 
@@ -171,6 +193,9 @@ export default async function UploadResults({
             {excluded.some((e) => e.wrong)
               ? 'Nothing to analyze: every wrong answer was on a non-reading question, and non-reading questions are excluded from reflection and analysis.'
               : 'You got every captured question right. There is nothing to analyze.'}
+            {quarantined.length > 0
+              ? ` ${quarantined.length} quarantined question${quarantined.length === 1 ? ' is' : 's are'} shown below — the export carries no source for ${quarantined.length === 1 ? 'it' : 'them'}, so ${quarantined.length === 1 ? 'it is' : 'they are'} never reflected on or analyzed.`
+              : ''}
           </p>
         </section>
       ) : (
@@ -220,6 +245,25 @@ export default async function UploadResults({
         </>
       )}
 
+      {/* OD-19 — the quarantined group: chart/table questions whose flattened
+          data did not survive the export. Grade-independent and out of the
+          tutoring scope, so like the excluded group this renders in both
+          branches — counted and described, never silently dropped. */}
+      {quarantined.length > 0 ? (
+        <section className="mt-8">
+          <h2 className="text-lg font-medium">Quarantined — source incomplete ({quarantined.length})</h2>
+          <ul className="mt-2 space-y-1 text-sm text-stone-700" data-testid="quarantined-list">
+            {quarantined.map(({ meta, wrong: isWrong }) => (
+              <li key={meta.itemId} data-testid={`quarantined-${meta.questionNumber}`}>
+                Question {meta.questionNumber} — {meta.domain} — {meta.relevance.reason}
+                {isWrong ? ' · wrong' : ' · correct'}
+                {meta.difficulty ? ` · ${meta.difficulty}` : ''}
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+
       {/* OD-18 — the fourth group: every excluded question, graded but out of
           the tutoring scope, with the matched label as the visible reason so a
           misclassification shows on first real use. Exclusion is
@@ -230,7 +274,7 @@ export default async function UploadResults({
           <ul className="mt-2 space-y-1 text-sm text-stone-700" data-testid="not-reading-list">
             {excluded.map(({ meta, wrong: isWrong }) => (
               <li key={meta.itemId} data-testid={`excluded-${meta.questionNumber}`}>
-                Question {meta.questionNumber} — {meta.domain} — {meta.readingRelevance.reason}
+                Question {meta.questionNumber} — {meta.domain} — {meta.relevance.reason}
                 {isWrong ? ' · wrong' : ' · correct'}
                 {meta.difficulty ? ` · ${meta.difficulty}` : ''}
               </li>
