@@ -52,7 +52,7 @@ export function ProbeCard({
         </button>
       </div>
       {cueingGuard !== null && (
-        <p className="mt-4 border-t border-stone-100 pt-3 text-xs italic text-stone-400" data-testid="probe-cueing-guard">
+        <p className="mt-4 border-t border-stone-100 pt-3 text-xs italic text-stone-600" data-testid="probe-cueing-guard">
           {cueingGuard}
         </p>
       )}

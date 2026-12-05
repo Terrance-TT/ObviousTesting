@@ -72,6 +72,8 @@ export interface GuidedReflectionView {
 /** What the walkthrough screen renders, derived entirely from persisted state. */
 export interface GuidedSessionView {
   guidedSessionId: string
+  /** OD-14: the analysis run this walkthrough derives from — null for a demo session. */
+  runId: string | null
   mode: GuidedMode
   policyVersion: string
   sessionVersion: number
@@ -146,6 +148,7 @@ export async function getGuidedSessionViewAction(input: {
 
   return {
     guidedSessionId,
+    runId: row.runId,
     mode: expectEnum(row.mode, GUIDED_MODES, 'mode') as GuidedMode,
     policyVersion: row.policyVersion,
     sessionVersion: row.sessionVersion,
