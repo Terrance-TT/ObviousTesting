@@ -47,7 +47,7 @@ function passageParts(
 function MoveTag({ result, onDark = false }: { result: FeedbackResult; onDark?: boolean }) {
   return (
     <p
-      className={`text-xs font-medium uppercase tracking-wide ${onDark ? 'text-white/80' : 'text-accent'}`}
+      className={`text-xs font-medium uppercase tracking-wide ${onDark ? 'text-white' : 'text-accent'}`}
       data-testid="feedback-move"
     >
       {result.move}
