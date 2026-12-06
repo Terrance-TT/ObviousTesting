@@ -6,7 +6,7 @@ export default tseslint.config(
   eslint.configs.recommended,
   ...tseslint.configs.recommended,
   {
-    ignores: ['node_modules/**', '.next/**', 'next-env.d.ts', 'releases/**', 'seeds/**', 'data/**'],
+    ignores: ['node_modules/**', '.next/**', 'next-env.d.ts', 'releases/**', 'seeds/**', 'data/**', 'apps/**/{node_modules,.next,next-env.d.ts}'],
   },
   {
     files: ['scripts/**/*.mjs', '*.mjs'],
